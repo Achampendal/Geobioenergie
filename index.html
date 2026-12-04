@@ -1027,7 +1027,7 @@ const sheet = $('sheet');
 let pending = null;
 const sheetMO = new MutationObserver(() => { sheet.scrollTop = 0; }); sheetMO.observe(sheet, {childList:true});
 let needDraw = false;
-function closeSheet() { if (needDraw) { needDraw = false; setTimeout(draw, 0); } sheet.classList.remove('open'); sheet.dataset.panel = ''; pending = null; temp.clearLayers(); }
+function closeSheet() { if (needDraw) { needDraw = false; setTimeout(draw, 0); } sheet.classList.remove('open'); sheet.dataset.panel = ''; pending = null; if (!mode) temp.clearLayers(); }
 function seg(name, opts, val) { return `<div class="seg" data-seg="${name}">${opts.map(([v, t]) => `<button type="button" data-v="${esc(v)}" class="${v === val ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>`; }
 sheet.addEventListener('click', e => { const b = e.target.closest('.seg button'); if (!b) return; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
 const segVal = n => sheet.querySelector(`[data-seg="${n}"] .on`)?.dataset.v;
@@ -1151,7 +1151,7 @@ function renderVotes(it) {
 
 /* ---------- fonds ---------- */
 $('bBase').onclick = () => {
-  setMode(null);
+  if (!mode && !tipWork) setMode(null); // un dessin en cours reste actif
   sheet.innerHTML = `<h2>Fond de carte</h2><div class="list">${Object.entries(BASES).map(([k, b]) => `<button data-b="${k}"><span class="sw" style="background:${k === S.base ? 'var(--acc)' : 'var(--line)'}"></span><span>${b.n}<small>${BASE_DESC[k]}</small></span></button>`).join('')}</div>
   <p class="note">Les fonds « CH » couvrent uniquement la Suisse. Hors connexion, seules les zones déjà affichées restent visibles.</p><div class="row"><button class="btn" id="sX">Fermer</button></div>`;
   sheet.classList.add('open');
