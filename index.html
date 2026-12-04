@@ -744,6 +744,24 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .jbar span{flex:1}.jbar.err{background:#3a1d18;border-color:var(--bad)}
 .vgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:6px}
 .vgrid button{height:44px;border-radius:10px;border:2px solid var(--line);font-size:11px;color:#111;padding:0;display:flex;align-items:flex-end;justify-content:center;padding-bottom:2px}
+.vgrid.vib{grid-template-columns:repeat(4,minmax(0,1fr))}
+.vgrid.vib button{font-size:12px;font-weight:600;text-shadow:0 0 3px rgba(255,255,255,.7)}
+.vgrid.vib button.dk{color:#fff;text-shadow:0 0 3px rgba(0,0,0,.8)}
+.xtop{position:sticky;top:-14px;float:right;z-index:2;width:40px;height:40px;margin:-4px -6px 0 8px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:inherit;font-size:22px;line-height:1}
+details.fold{margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:0 10px}
+details.fold>summary{cursor:pointer;padding:12px 0;font-size:15px;font-weight:600;color:var(--mute);list-style:none}
+details.fold>summary::-webkit-details-marker,details.rcol>summary::-webkit-details-marker{display:none}
+details.fold>summary::before,details.rcol>summary::before{content:'▸ ';display:inline-block;width:1.1em}
+details.fold[open]>summary::before,details.rcol[open]>summary::before{content:'▾ '}
+details.fold[open]{padding-bottom:10px}
+.rbody details.rcol{border-bottom:1px solid var(--line);padding:2px 0}
+.rbody details.rcol>summary{cursor:pointer;padding:10px 0;font-weight:600;list-style:none;display:flex;align-items:center;gap:8px}
+.rbody details.rcol>summary::before{width:auto}
+.rbody p{margin:6px 0 10px;line-height:1.45}
+.rsw{display:inline-block;width:22px;height:22px;border-radius:50%;border:1px solid var(--line);flex:none}
+.rsrc{font-size:13px;color:var(--mute);border-left:3px solid var(--acc);padding-left:8px}
+.rsep{border:0;border-top:2px solid var(--mute);margin:8px 0}
+.rtab{overflow-x:auto}.rtab table{border-collapse:collapse;font-size:13px;width:100%}.rtab th,.rtab td{border:1px solid var(--line);padding:4px 6px;text-align:center}
 .vgrid button.on{outline:3px solid var(--acc);outline-offset:2px}
 .vbar{display:grid;grid-template-columns:7em minmax(0,1fr) 4.5em;gap:8px;align-items:center;font-size:14px;margin:4px 0}
 .vbar i{display:block;height:14px;border-radius:4px;border:1px solid var(--line)}.vbar b{text-align:right;font-weight:600;white-space:nowrap}
@@ -775,6 +793,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
   <button class="ib" id="bLoc" aria-label="Ma position"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
   <button class="ib" id="bIn" aria-label="Zoom avant">+</button>
   <button class="ib" id="bOut" aria-label="Zoom arrière">−</button>
+  <button class="ib" id="bRes" aria-label="Ressources" title="Ressources"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2Zm0 0a2 2 0 0 0 2 2h13"/><path d="M8 7h7M8 11h5"/></svg></button>
 </div>
 
 <div class="warn" id="warn"></div>
@@ -864,9 +883,16 @@ if (typeof S.me !== 'string') S.me = '';
 if (!S.dirty || typeof S.dirty !== 'object') S.dirty = {};
 if (!Array.isArray(S.images)) S.images = [];
 if (!S.votes || typeof S.votes !== 'object') S.votes = {};
-const VCOL = [['rouge','Rouge','#e02424'],['orange','Orange','#ff8a1f'],['jaune','Jaune','#f2d21b'],['vert','Vert','#2e9e44'],['bleu','Bleu','#1e5fe0'],['indigo','Indigo','#4b2bb3'],['violet','Violet','#9b4dff'],['rose','Rose','#ff6fb5'],['blanc','Blanc','#ffffff'],['gris','Gris','#9aa1a8'],['noir','Noir','#1a1a1a'],['marron','Marron','#8b5a2b']];
+const VIB = [['diamant','Diamant','#f4f8ff'],['cristal','Cristal','#d9dde6'],['or','Or','#d4af37'],['argent','Argent','#b8bcc4'],['bronze','Bronze','#8c6a3f'],['cuivre','Cuivre','#b87333'],['rose','Rose','#f4b6c8'],['magenta','Magenta','#d0307f'],['pourpre','Pourpre','#7d2a7a'],['indigo','Indigo','#4b2bb3'],['bleu_fonce','Bleu foncé','#1d3f8f'],['bleu_clair','Bleu clair','#6fa8f0'],['cyan','Cyan','#19c3e0'],['turq_bleu','Turquoise bleu','#1aa3b0'],['turq_vert','Turquoise vert','#1fb894'],['vert','Vert','#2e9e44'],['pomme','Pomme','#8bd13c'],['jaune','Jaune','#f2d21b'],['orange','Orange','#ff8a1f'],['rouge','Rouge','#e02424'],['ecarlate','Écarlate','#c2162e'],['bordeaux','Bordeaux','#6d1028'],['brun','Brun','#6b4423'],['noir','Noir','#1a1a1a']];
+const VIB_DARK = new Set(['magenta','pourpre','indigo','bleu_fonce','vert','rouge','ecarlate','bordeaux','brun','noir','bronze','cuivre','turq_bleu']);
+const vibIdx = k => VIB.findIndex(v => v[0] === k);
+const VRANGE = {cheminee:['diamant', 'brun'], courant:['jaune', 'noir'], vortex:['diamant', 'jaune']};
+const vibFor = cat => { const r = VRANGE[cat]; return r ? VIB.slice(vibIdx(r[0]), vibIdx(r[1]) + 1) : VIB; };
+const vibName = k => (VIB.find(v => v[0] === k) || [])[1] || '';
+const VCOL_OLD = [['rouge','Rouge','#e02424'],['orange','Orange','#ff8a1f'],['jaune','Jaune','#f2d21b'],['vert','Vert','#2e9e44'],['bleu','Bleu','#1e5fe0'],['indigo','Indigo','#4b2bb3'],['violet','Violet','#9b4dff'],['rose','Rose','#ff6fb5'],['blanc','Blanc','#ffffff'],['gris','Gris','#9aa1a8'],['noir','Noir','#1a1a1a'],['marron','Marron','#8b5a2b']];
 const voterKey = () => (S.me || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const voteId = itemId => 'avis:' + itemId + ':' + voterKey();
+const VCOL = VIB.concat(VCOL_OLD.filter(c => !VIB.some(v => v[0] === c[0])));
 const votesFor = itemId => Object.values(S.votes).filter(v => v.item === itemId && v.color && VCOL.some(c => c[0] === v.color));
 function voteSummary(itemId) { const n = {}; for (const v of votesFor(itemId)) n[v.color] = (n[v.color] || 0) + 1; return n; }
 if (typeof S.since !== 'string') S.since = '1970-01-01T00:00:00Z';
@@ -1072,6 +1098,7 @@ function newItem(geom, coords) {
 let tipWork = null;
 function readForm(it) {
   Object.assign(it, {cat:val('fCat'), name:val('fName').trim(), color:val('fCol'), notes:val('fNotes').trim(), date:val('fDate')});
+  if (!VRANGE[it.cat]) it.vib = '';
   it.polarity = isNet(it) ? (segVal('pol') || it.polarity || 'pos') : ''; fixColor(it);
   if (it.geom === 'ligne') it.width = Math.max(0, parseFloat(val('fW')) || 0);
   if (it.geom === 'zone') { it.fill = val('fFill') || it.color; it.fillOp = Math.round(100 - (+val('fTr') || 0)) / 100; }
@@ -1096,6 +1123,7 @@ function openItem(id, work) {
   <label class="f">Catégorie<select id="fCat">${cats}</select></label>
   <label class="f">Nom (facultatif)<input id="fName" value="${esc(it.name)}"></label>
   <div class="cols"><label class="f" id="colBox">${it.geom === 'zone' ? 'Couleur du pourtour' : 'Couleur'}<input id="fCol" type="color" value="${esc(it.color)}"></label>${size || '<span></span>'}</div>
+  <div id="vibBox"></div>
   <div id="polBox"><label class="f">Polarité du réseau</label>${seg('pol', POL, it.polarity || 'pos')}<p class="note">Couleur fixée par le type de réseau.</p></div>
   ${zfill}${arms}${vnote}
   ${id && !isNet(it) ? '<div id="voteBox"></div>' : ''}
@@ -1104,13 +1132,19 @@ function openItem(id, work) {
   ${it.auteur ? `<p class="note">Relevé par ${esc(it.auteur)}</p>` : ''}
   <div class="row" style="margin-top:14px"><button class="btn pri" id="sOk">Enregistrer</button><button class="btn" id="sX">${id ? 'Fermer' : 'Abandonner'}</button>${delBtn(id)}</div>`;
   sheet.classList.add('open');
-  const syncCat = () => { const net = !!CATS[$('fCat').value].net; $('polBox').style.display = net ? '' : 'none'; $('colBox').style.visibility = net ? 'hidden' : ''; };
-  $('fCat').onchange = () => { $('fCol').value = CATS[$('fCat').value].c; if ($('fFill')) $('fFill').value = CATS[$('fCat').value].c; syncCat(); };
-  syncCat();
+  const vibUi = () => {
+    const cat = $('fCat').value, box = $('vibBox'), ro = orig && !mine(orig);
+    if (!VRANGE[cat]) { box.innerHTML = ''; it.vib = ''; return; }
+    const list = vibFor(cat); if (!list.some(v => v[0] === it.vib)) it.vib = '';
+    box.innerHTML = `<label class="f">Couleur vibratoire${it.vib ? ' : <b>' + esc(vibName(it.vib)) + '</b>' : ''}</label>` + (ro ? '' : `<div class="vgrid vib">${list.map(([k, n, c]) => `<button type="button" data-vib="${k}" class="${k === it.vib ? 'on' : ''} ${VIB_DARK.has(k) ? 'dk' : ''}" style="background:${c}">${n}</button>`).join('')}</div>`);
+    box.querySelectorAll('[data-vib]').forEach(b => b.onclick = () => { readForm(it); it.vib = b.dataset.vib; const c = VIB[vibIdx(it.vib)][2]; $('fCol').value = c; it.color = c; if ($('fFill')) { $('fFill').value = c; it.fill = c; } vibUi(); preview(); });
+  };
+  const syncCat = () => { const cat = $('fCat').value, net = !!CATS[cat].net, vib = !!VRANGE[cat]; $('polBox').style.display = net ? '' : 'none'; $('colBox').style.visibility = net ? 'hidden' : ''; $('colBox').style.display = vib ? 'none' : ''; vibUi(); };
+  $('fCat').onchange = () => { $('fCol').value = CATS[$('fCat').value].c; if ($('fFill')) $('fFill').value = CATS[$('fCat').value].c; it.vib = ''; syncCat(); };
   if (orig && layers[id]) { group.removeLayer(layers[id]); needDraw = true; }
   const armUi = () => { const b = $('armBox'); if (!b) return; b.style.display = it.arms > 0 ? '' : 'none'; $('armNote').textContent = it.armLen > 0 ? `Bras de ${it.armLen.toFixed(1).replace('.', ',')} m, répartis à ${Math.round(360 / it.arms)}° les uns des autres.` : 'Touchez le bouton puis l\'endroit où arrive la pointe d\'un bras : les autres se placent à angles égaux.'; };
   const preview = () => { temp.clearLayers(); shapeOf(it, true).addTo(temp); armUi(); if ($('trVal')) $('trVal').textContent = $('fTr').value + ' %'; };
-  preview();
+  syncCat(); preview();
   requestAnimationFrame(() => { if (innerWidth >= 760) return; const c = centroid(it), pt = map.latLngToContainerPoint(c), free = innerHeight - sheet.offsetHeight, want = Math.max(70, free / 2 + 20); if (pt.y > free - 30 || pt.y < 60) map.panBy([0, pt.y - want], {animate:true}); });
   sheet.oninput = e => { if (!$("fCat") || !e.target.closest('label.f') || (orig && !mine(orig))) return; readForm(it); preview(); };
   sheet.onchange = sheet.oninput;
@@ -1133,10 +1167,11 @@ function renderVotes(it) {
   const box = $('voteBox'); if (!box) return;
   const mineV = S.votes[voteId(it.id)], my = mineV && mineV.color, all = votesFor(it.id), total = all.length;
   const canSee = !!my || (S.me && it.auteur && it.auteur === S.me);
-  const sum = voteSummary(it.id), rows = VCOL.filter(c => sum[c[0]]).sort((a, b) => sum[b[0]] - sum[a[0]]);
+  const sum = voteSummary(it.id), rows = VCOL.filter(c => sum[c[0]]).sort((a, b) => sum[b[0]] - sum[a[0]]), pal = vibFor(it.cat);
   box.innerHTML = `<h3>Votre ressenti de couleur</h3>
   <p class="note">Touchez la couleur que vous percevez. Un seul avis par personne, modifiable ; touchez-la à nouveau pour retirer votre avis. Le relevé d'origine n'est jamais modifié.</p>
-  <div class="vgrid">${VCOL.map(([k, n, c]) => `<button type="button" data-v="${k}" class="${k === my ? 'on' : ''}" style="background:${c};color:${['noir','indigo','bleu','marron','rouge','vert','violet'].includes(k) ? '#fff' : '#111'}" aria-label="${n}">${n}</button>`).join('')}</div>
+  ${it.vib ? `<p class="note">Couleur relevée par ${esc(it.auteur || 'son auteur')} : <b>${esc(vibName(it.vib))}</b>.</p>` : ''}
+  <div class="vgrid vib">${pal.map(([k, n, c]) => `<button type="button" data-v="${k}" class="${k === my ? 'on' : ''} ${VIB_DARK.has(k) ? 'dk' : ''}" style="background:${c}" aria-label="${n}">${n}</button>`).join('')}</div>
   ${canSee ? (total ? `<h3>Avis de ${total} personne${total > 1 ? 's' : ''}</h3>` + rows.map(([k, n, c]) => `<div class="vbar"><span>${n}</span><span><i style="width:${Math.max(4, Math.round(sum[k] / total * 100))}%;background:${c}"></i></span><b>${sum[k]} · ${Math.round(sum[k] / total * 100)} %</b></div>`).join('') : '<p class="note">Aucun avis pour l\'instant.</p>')
     : `<p class="note">${total ? total + ' avis déjà donné' + (total > 1 ? 's' : '') + '. ' : ''}Les résultats s'affichent une fois votre propre avis donné, pour ne pas être influencé.</p>`}`;
   box.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {
@@ -1159,8 +1194,37 @@ $('bBase').onclick = () => {
   $('sX').onclick = closeSheet;
 };
 
+/* ---------- ressources (réservées à l'équipe) ---------- */
+let resTried = false, RES = null; try { RES = JSON.parse(localStorage.getItem('geobio-ressources') || 'null'); } catch (e) {}
+async function loadRes() {
+  if (!ONLINE || !S.code) return;
+  try { const r = await rpc('geobio_ressources', {p_code:S.code}); if (Array.isArray(r)) { RES = r; try { localStorage.setItem('geobio-ressources', JSON.stringify(r)); } catch (e) {} } }
+  catch (e) { if (e.message === 'code') { RES = null; localStorage.removeItem('geobio-ressources'); } else if (!RES) throw e; }
+}
+function showRes(i) {
+  const r = RES && RES[i]; if (!r) return;
+  sheet.innerHTML = `<button class="xtop" id="sX2" aria-label="Fermer">×</button><h2>${esc(r.t)}</h2><div class="rbody">${r.h}</div>
+  <div class="row" style="margin-top:14px"><button class="btn" id="rBack">Retour aux ressources</button><button class="btn" id="sX">Fermer</button></div>`;
+  $('rBack').onclick = openRes; $('sX').onclick = $('sX2').onclick = closeSheet;
+}
+async function openRes() {
+  setMode(null);
+  const list = () => RES && RES.length
+    ? `<div class="list">${RES.map((r, i) => `<button data-r="${i}"><span class="sw" style="background:var(--acc)"></span><span>${esc(r.t)}<small>${esc(r.a || '')}</small></span></button>`).join('')}</div><p class="note">Fiches réservées à l'équipe, gardées sur cet appareil pour le terrain, même sans réseau.</p>`
+    : !S.code ? '<p class="note">Ces fiches sont réservées à l\'équipe. Rejoignez d\'abord l\'équipe avec le code (menu Mes relevés, Partage en ligne).</p>'
+    : '<p class="note">Chargement…</p>';
+  const paint = () => { sheet.innerHTML = `<button class="xtop" id="sX2" aria-label="Fermer">×</button><h2>Ressources</h2><div id="resList">${list()}</div><div class="row" style="margin-top:14px"><button class="btn" id="sX">Fermer</button></div>`;
+    $('sX').onclick = $('sX2').onclick = closeSheet; sheet.querySelectorAll('[data-r]').forEach(b => b.onclick = () => showRes(+b.dataset.r)); };
+  paint(); sheet.classList.add('open'); sheet.dataset.panel = 'res';
+  if (!S.code) return;
+  try { await loadRes(); } catch (e) { if (sheet.dataset.panel === 'res' && $('resList') && !RES) $('resList').innerHTML = `<p class="note">${navigator.onLine ? 'Les fiches ne sont pas encore installées sur la base de l\'équipe (fichier supabase-ressources.sql).' : 'Pas de réseau : ouvrez une première fois les ressources avec une connexion.'}</p>`; return; }
+  if (sheet.dataset.panel === 'res' && $('resList')) paint();
+}
+$('bRes').onclick = openRes;
+
 /* ---------- données : liste, filtres, export ---------- */
 function centroid(it) { const c = it.coords; return [c.reduce((a, p) => a + p[0], 0) / c.length, c.reduce((a, p) => a + p[1], 0) / c.length]; }
+const FOLD = {img:false, list:false, show:false};
 $('bData').onclick = () => {
   setMode(null);
   const cnt = k => S.items.filter(i => i.cat === k).length;
@@ -1169,12 +1233,13 @@ $('bData').onclick = () => {
   const authors = [...new Set(S.items.concat(S.places).map(x => x.auteur || ''))].sort();
   const afilt = authors.length > 1 ? authors.map(a => `<label class="chk"><input type="checkbox" data-h="a_${esc(a)}" ${S.hide['a_' + a] ? '' : 'checked'}>${esc(a || 'Sans nom')}</label>`).join('') : '';
   const list = S.places.map(p => `<button data-go="${esc(p.id)}"><span class="sw" style="background:var(--acc)"></span><span>${esc(p.name)}<small>${esc(p.type)}</small></span></button>`).join('')
-    + S.items.map(i => `<button data-go="${esc(i.id)}"><span class="sw" style="background:${esc(i.color)}"></span><span>${esc(i.name || CATS[i.cat].n)}<small>${esc(CATS[i.cat].n)}${isNet(i) ? (i.polarity === 'neg' ? ' négatif' : ' positif') : ''}${i.geom === 'cercle' && i.arms ? ' · ' + i.arms + ' bras' : ''}${i.auteur ? ' · ' + esc(i.auteur) : ''}</small></span></button>`).join('');
-  sheet.innerHTML = `<h2>Mes relevés</h2>
+    + S.items.map(i => `<button data-go="${esc(i.id)}"><span class="sw" style="background:${esc(i.color)}"></span><span>${esc(i.name || CATS[i.cat].n)}<small>${esc(CATS[i.cat].n)}${isNet(i) ? (i.polarity === 'neg' ? ' négatif' : ' positif') : ''}${i.vib ? ' · ' + esc(vibName(i.vib)) : ''}${i.geom === 'cercle' && i.arms ? ' · ' + i.arms + ' bras' : ''}${i.auteur ? ' · ' + esc(i.auteur) : ''}</small></span></button>`).join('');
+  const nList = S.places.length + S.items.length;
+  sheet.innerHTML = `<button class="xtop" id="sX2" aria-label="Fermer">×</button><h2>Mes relevés</h2>
   <label class="f">Votre nom (inscrit sur chacun de vos relevés)<input id="fMe" value="${esc(S.me)}" placeholder="Ex. Al"></label>
-  ${S.images.length ? `<h3>Relevés en image</h3><div class="list">${S.images.map(m => `<button data-img="${esc(m.id)}"><span class="sw" style="background:#9fe3ff"></span><span>${esc(m.name || 'Relevé')}<small>${m.privacy === 'prive' ? 'Privé' : 'Partagé'}${m.auteur ? ' · ' + esc(m.auteur) : ''}</small></span></button>`).join('')}</div>` : ''}
-  <h3>Liste</h3><div class="list">${list || '<p class="note">Aucun relevé pour l\'instant. Choisissez un outil en bas de l\'écran puis touchez la carte.</p>'}</div>
-  <h3>Afficher sur la carte</h3><div class="grid2">${filt}</div>${afilt ? `<h3>Opérateurs</h3><div class="grid2">${afilt}</div>` : ''}
+  ${S.images.length ? `<details class="fold" data-fold="img" ${FOLD.img ? 'open' : ''}><summary>Relevés en image (${S.images.length})</summary><div class="list">${S.images.map(m => `<button data-img="${esc(m.id)}"><span class="sw" style="background:#9fe3ff"></span><span>${esc(m.name || 'Relevé')}<small>${m.privacy === 'prive' ? 'Privé' : 'Partagé'}${m.auteur ? ' · ' + esc(m.auteur) : ''}</small></span></button>`).join('')}</div></details>` : ''}
+  <details class="fold" data-fold="list" ${FOLD.list ? 'open' : ''}><summary>Liste de mes ajouts (${nList})</summary><div class="list">${list || '<p class="note">Aucun relevé pour l\'instant. Choisissez un outil en bas de l\'écran puis touchez la carte.</p>'}</div></details>
+  <details class="fold" data-fold="show" ${FOLD.show ? 'open' : ''}><summary>Afficher sur la carte</summary><div class="grid2">${filt}</div>${afilt ? `<h3>Opérateurs</h3><div class="grid2">${afilt}</div>` : ''}</details>
   <h3>Partage en ligne</h3>
   ${syncPanel()}
   <h3>Échange par fichier</h3>
@@ -1186,6 +1251,8 @@ $('bData').onclick = () => {
   <p class="note">Le GeoJSON s'ouvre dans QGIS, Google Earth ou map.geo.admin.ch. Gardez-en une copie : c'est aussi votre sauvegarde, à réimporter sur un autre appareil.${canStore ? '' : ' Ce navigateur ne garde pas les relevés : exportez avant de fermer.'}</p>
   <div class="row"><button class="btn" id="sX">Fermer</button></div>`;
   sheet.classList.add('open'); sheet.dataset.panel = 'data';
+  $('sX2').onclick = closeSheet;
+  sheet.querySelectorAll('details[data-fold]').forEach(d => d.ontoggle = () => { FOLD[d.dataset.fold] = d.open; });
   $('fMe').onchange = () => { S.me = $('fMe').value.trim(); for (const x of S.items) if (!x.auteur) { x.auteur = S.me; touch(x, 'phenomene'); } for (const x of S.places) if (!x.auteur) { x.auteur = S.me; touch(x, 'lieu'); } save(); draw(); };
   wireSyncPanel();
   $('xShare').onclick = () => shareGeo($('anon').checked);
@@ -1218,7 +1285,7 @@ function toFeatures(sel) {
   for (const i of sel.items) {
     const ll = i.coords.map(c => [c[1], c[0]]);
     const geometry = i.geom === 'ligne' ? {type:'LineString', coordinates:ll} : i.geom === 'zone' ? {type:'Polygon', coordinates:[ll.concat([ll[0]])]} : {type:'Point', coordinates:ll[0]};
-    f.push({type:'Feature', geometry, properties:{objet:'phenomene', id:i.id, forme:i.geom, categorie:i.cat, categorie_nom:CATS[i.cat].n, nom:i.name, couleur:i.color, polarite:isNet(i) ? (i.polarity === 'neg' ? 'negative' : 'positive') : null, rayon_m:i.geom === 'cercle' ? i.radius : null, largeur_m:i.geom === 'ligne' ? i.width : null, bras:i.geom === 'cercle' ? (i.arms | 0) : null, bras_azimut_deg:i.geom === 'cercle' && i.arms ? azDeg(i) : null, bras_longueur_m:i.geom === 'cercle' && i.arms ? +(+i.armLen || 0).toFixed(2) : null, remplissage:i.geom === 'zone' ? (i.fill || i.color) : null, transparence_pct:i.geom === 'zone' ? Math.round(100 - (i.fillOp ?? .25) * 100) : null, avis_couleurs:avisTxt(i.id) || null, notes:i.notes, date:i.date, auteur:i.auteur || '', maj:i.maj || 0}});
+    f.push({type:'Feature', geometry, properties:{objet:'phenomene', id:i.id, forme:i.geom, categorie:i.cat, categorie_nom:CATS[i.cat].n, nom:i.name, couleur:i.color, polarite:isNet(i) ? (i.polarity === 'neg' ? 'negative' : 'positive') : null, rayon_m:i.geom === 'cercle' ? i.radius : null, largeur_m:i.geom === 'ligne' ? i.width : null, bras:i.geom === 'cercle' ? (i.arms | 0) : null, bras_azimut_deg:i.geom === 'cercle' && i.arms ? azDeg(i) : null, bras_longueur_m:i.geom === 'cercle' && i.arms ? +(+i.armLen || 0).toFixed(2) : null, remplissage:i.geom === 'zone' ? (i.fill || i.color) : null, transparence_pct:i.geom === 'zone' ? Math.round(100 - (i.fillOp ?? .25) * 100) : null, couleur_vibratoire:vibName(i.vib) || null, avis_couleurs:avisTxt(i.id) || null, notes:i.notes, date:i.date, auteur:i.auteur || '', maj:i.maj || 0}});
   }
   return f;
 }
@@ -1243,12 +1310,12 @@ async function shareGeo(anon) {
 function exportCsv(anon) {
   const sel = selection(anon);
   const q = v => { const s = String(v ?? ''); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const rows = [['objet','categorie','nom','forme','latitude','longitude','rayon_m','largeur_m','bras','bras_azimut_deg','bras_longueur_m','polarite','couleur','remplissage','transparence_pct','avis_couleurs','auteur','date','notes','geometrie_wkt']];
-  for (const p of sel.places) rows.push(['lieu', p.type, p.name, 'point', p.lat, p.lng, '', '', '', '', '', '', '', '', '', '', p.auteur || '', p.date, p.notes, `POINT(${p.lng} ${p.lat})`]);
+  const rows = [['objet','categorie','nom','forme','latitude','longitude','rayon_m','largeur_m','bras','bras_azimut_deg','bras_longueur_m','polarite','couleur','remplissage','transparence_pct','couleur_vibratoire','avis_couleurs','auteur','date','notes','geometrie_wkt']];
+  for (const p of sel.places) rows.push(['lieu', p.type, p.name, 'point', p.lat, p.lng, '', '', '', '', '', '', '', '', '', '', '', p.auteur || '', p.date, p.notes, `POINT(${p.lng} ${p.lat})`]);
   for (const i of sel.items) {
     const c = centroid(i), xy = i.coords.map(p => p[1] + ' ' + p[0]);
     const wkt = i.geom === 'ligne' ? `LINESTRING(${xy.join(', ')})` : i.geom === 'zone' ? `POLYGON((${xy.concat([xy[0]]).join(', ')}))` : `POINT(${xy[0]})`;
-    rows.push(['phénomène', CATS[i.cat].n, i.name, i.geom === 'cercle' ? 'cheminée' : i.geom, c[0].toFixed(7), c[1].toFixed(7), i.geom === 'cercle' ? i.radius : '', i.geom === 'ligne' ? i.width : '', i.geom === 'cercle' ? (i.arms | 0) : '', i.geom === 'cercle' && i.arms ? azDeg(i) : '', i.geom === 'cercle' && i.arms ? (+i.armLen || 0).toFixed(2) : '', isNet(i) ? (i.polarity === 'neg' ? 'négative' : 'positive') : '', i.color, i.geom === 'zone' ? (i.fill || i.color) : '', i.geom === 'zone' ? Math.round(100 - (i.fillOp ?? .25) * 100) : '', avisTxt(i.id), i.auteur || '', i.date, i.notes, wkt]);
+    rows.push(['phénomène', CATS[i.cat].n, i.name, i.geom === 'cercle' ? 'cheminée' : i.geom, c[0].toFixed(7), c[1].toFixed(7), i.geom === 'cercle' ? i.radius : '', i.geom === 'ligne' ? i.width : '', i.geom === 'cercle' ? (i.arms | 0) : '', i.geom === 'cercle' && i.arms ? azDeg(i) : '', i.geom === 'cercle' && i.arms ? (+i.armLen || 0).toFixed(2) : '', isNet(i) ? (i.polarity === 'neg' ? 'négative' : 'positive') : '', i.color, i.geom === 'zone' ? (i.fill || i.color) : '', i.geom === 'zone' ? Math.round(100 - (i.fillOp ?? .25) * 100) : '', vibName(i.vib), avisTxt(i.id), i.auteur || '', i.date, i.notes, wkt]);
   }
   download(`geobio-${stamp()}${anon ? '-anonyme' : ''}.csv`, '﻿' + rows.map(r => r.map(q).join(';')).join('\r\n'), 'text/csv');
 }
@@ -1615,7 +1682,7 @@ async function sync() {
       for (const r of rows) { if (await applyRow(r)) { changed = true; if (!r.supprime) nRecv++; } S.since = r.recu; }
       if (rows.length < 300) break;
     }
-    syncErr = ''; lastOk = Date.now(); setDot(Object.keys(S.dirty).length ? 'wait' : 'ok');
+    syncErr = ''; lastOk = Date.now(); if (!RES && !resTried) { resTried = true; loadRes().catch(() => {}); } setDot(Object.keys(S.dirty).length ? 'wait' : 'ok');
   } catch (e) {
     syncErr = e.message === 'code' ? "Code d'équipe refusé" : 'Pas de connexion au serveur'; setDot('err');
   } finally {
