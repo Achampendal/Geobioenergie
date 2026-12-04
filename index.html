@@ -1730,6 +1730,23 @@ if (ONLINE) {
   if (S.code) sync(); else if (!S.items.length && !S.places.length) setTimeout(() => $('bData').click(), 600);
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+/* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
+const BUILD = '1796403201';
+let newBuild = false, lastCheck = 0;
+window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
+async function checkUpdate() {
+  if (location.protocol !== 'https:' || Date.now() - lastCheck < 60000) return; lastCheck = Date.now();
+  try { const v = await (await fetch('version.json?t=' + Date.now(), {cache:'no-store'})).json(); if (v.build && v.build !== BUILD && sessionStorage.getItem('geobio-maj') !== v.build) newBuild = v.build; } catch (e) {}
+  applyUpdate();
+}
+function applyUpdate() {
+  if (!newBuild || mode || tipWork || (typeof editing !== 'undefined' && editing) || sheet.classList.contains('open')) return;
+  const v = newBuild; newBuild = false; try { sessionStorage.setItem('geobio-maj', v); } catch (e) {} save(); toast('Nouvelle version, mise à jour…'); setTimeout(() => location.replace(location.pathname + '?v=' + v), 600);
+}
+checkUpdate();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+setInterval(() => { if (document.visibilityState === 'visible') { lastCheck = 0; checkUpdate(); } }, 300000);
+setInterval(applyUpdate, 5000);
 
 draw();
 drawImages();
