@@ -1149,6 +1149,7 @@ let tipWork = null;
 function readForm(it) {
   Object.assign(it, {cat:val('fCat'), name:val('fName').trim(), color:val('fCol'), notes:val('fNotes').trim(), date:val('fDate')});
   if (!VRANGE[it.cat]) it.vib = '';
+  if (segVal('ipriv')) it.privacy = segVal('ipriv');
   if ($('fPlace')) { it.placeId = val('fPlace'); if (it.placeId) S.lastPlace = it.placeId; }
   it.polarity = isNet(it) ? (segVal('pol') || it.polarity || 'pos') : ''; fixColor(it);
   if (it.geom === 'ligne') it.width = Math.max(0, parseFloat(val('fW')) || 0);
@@ -1172,6 +1173,7 @@ function openItem(id, work) {
   const geomN = {point:'Point', ligne:'Ligne', cercle:'Cheminée', zone:'Zone', vortex:'Vortex'}[it.geom];
   sheet.innerHTML = `<h2>${id ? esc(it.name || CATS[it.cat].n) : 'Nouveau phénomène'} <small style="color:var(--mute);font-size:14px;font-weight:400">${geomN}</small></h2>
   ${placeSelect(it.placeId, centroid(it))}
+  ${!orig || mine(orig) ? `<label class="f">Partage</label>${seg('ipriv', [['partage', 'Partagé avec l\'équipe'], ['prive', 'Privé (cet appareil seulement)']], it.privacy || 'partage')}` : ''}
   <label class="f">Catégorie<select id="fCat">${cats}</select></label>
   <label class="f">Nom (facultatif)<input id="fName" value="${esc(it.name)}"></label>
   <div class="cols"><label class="f" id="colBox">${it.geom === 'zone' ? 'Couleur du pourtour' : 'Couleur'}<input id="fCol" type="color" value="${esc(it.color)}"></label>${size || '<span></span>'}</div>
@@ -1208,7 +1210,7 @@ function openItem(id, work) {
     if (orig) Object.assign(orig, it); else { it.id = uid(); S.items.push(it); tgt = it; }
     if (!tgt.auteur) tgt.auteur = S.me;
     touch(tgt, 'phenomene');
-    save(); closeSheet(); draw(); toast('Phénomène enregistré');
+    save(); closeSheet(); draw(); toast(tgt.privacy === 'prive' ? 'Enregistré en privé, sur cet appareil seulement' : 'Phénomène enregistré');
   };
   $('sX').onclick = closeSheet;
   if (orig) readOnly(orig);
@@ -1330,7 +1332,7 @@ async function openAdmin() {
 function centroid(it) { const c = it.coords; return [c.reduce((a, p) => a + p[0], 0) / c.length, c.reduce((a, p) => a + p[1], 0) / c.length]; }
 const FOLD = {img:false, list:true, show:false, all:false};
 function plistHtml() {
-  const itemBtn = i => `<button data-go="${esc(i.id)}"><span class="sw" style="background:${esc(i.color)}"></span><span>${esc(i.name || CATS[i.cat].n)}<small>${esc(CATS[i.cat].n)}${isNet(i) ? (i.polarity === 'neg' ? ' négatif' : ' positif') : ''}${i.vib ? ' · ' + esc(vibName(i.vib)) : ''}${i.geom === 'cercle' && i.arms ? ' · ' + i.arms + ' bras' : ''}${i.auteur ? ' · ' + esc(i.auteur) : ''}</small></span></button>`;
+  const itemBtn = i => `<button data-go="${esc(i.id)}"><span class="sw" style="background:${esc(i.color)}"></span><span>${esc(i.name || CATS[i.cat].n)}<small>${esc(CATS[i.cat].n)}${isNet(i) ? (i.polarity === 'neg' ? ' négatif' : ' positif') : ''}${i.vib ? ' · ' + esc(vibName(i.vib)) : ''}${i.geom === 'cercle' && i.arms ? ' · ' + i.arms + ' bras' : ''}${i.privacy === 'prive' ? ' · privé' : ''}${i.auteur ? ' · ' + esc(i.auteur) : ''}</small></span></button>`;
   const imgBtn = m => `<button data-img="${esc(m.id)}"><span class="sw" style="background:#9fe3ff"></span><span>${esc(m.name || 'Relevé en image')}<small>Relevé en image${m.privacy === 'prive' ? ' · privé' : ''}${m.auteur ? ' · ' + esc(m.auteur) : ''}</small></span></button>`;
   const known = new Set(S.places.map(p => p.id));
   const grp = (key, title, sub, inner, n) => `<details class="pgrp" data-fold="${key}" ${FOLD[key] ? 'open' : ''}><summary><span>${title}<small>${sub}</small></span><b>${n}</b></summary><div class="list">${inner || '<p class="note">Aucun phénomène rattaché.</p>'}</div></details>`;
@@ -1409,7 +1411,7 @@ function selection(anon) {
   if (!anon) return {places:S.places, items:S.items};
   const hidden = new Set(S.places.filter(p => p.privacy === 'prive').map(p => p.id));
   const places = S.places.filter(p => !hidden.has(p.id)).map(p => Object.assign({}, p, p.privacy === 'anon' ? {name:'Lieu ' + p.id.slice(-4), address:'', notes:''} : {}));
-  const items = S.items.filter(i => !hidden.has(i.placeId)).map(i => Object.assign({}, i, {name:'', notes:''}));
+  const items = S.items.filter(i => !hidden.has(i.placeId) && i.privacy !== 'prive').map(i => Object.assign({}, i, {name:'', notes:''}));
   return {places, items};
 }
 const azDeg = i => Math.round(((90 - (+i.armAz || 0) * 180 / Math.PI) % 360 + 360) % 360);
@@ -1780,6 +1782,7 @@ async function rowFor(id, kind) {
   }
   const it = S.items.find(x => x.id === id); if (!it) return null;
   const d = Object.assign({}, it), pl = S.places.find(x => x.id === it.placeId);
+  if (it.privacy === 'prive') return {id, objet:'phenomene', supprime:true, maj:it.maj || Date.now()};
   if (pl && pl.privacy === 'prive') d.placeId = '';
   return {id, objet:'phenomene', data:d, auteur:it.auteur || '', maj:it.maj || 0};
 }
@@ -1865,7 +1868,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796415102';
+const BUILD = '1796415406';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 async function checkUpdate() {
