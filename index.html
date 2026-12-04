@@ -986,6 +986,22 @@ function styleFor(it) {
   const unk = isNet(it) && it.polarity === 'neg';
   return {color:it.color, weight:it.geom === 'ligne' ? lineWeight(it) : 3, opacity:.9, dashArray:unk ? (it.width > 0 ? '14 10' : '10 8') : null, fillColor:it.geom === 'zone' ? (it.fill || it.color) : it.color, fillOpacity:it.geom === 'zone' ? (it.fillOp ?? .25) : .18, lineCap:'butt'};
 }
+/* transparence d'affichage personnelle (gardée sur cet appareil, ne change pas le relevé de son auteur) */
+if (!S.vop || typeof S.vop !== 'object') S.vop = {};
+const fadeF = id => (1 - (+S.vopAll || 0) / 100) * (1 - (+S.vop[id] || 0) / 100);
+function fadeLayer(ly, f) {
+  if (!ly) return;
+  if (ly instanceof L.Marker) { ly.setOpacity(f); return; }
+  if (ly.eachLayer && !(ly instanceof L.Path)) { ly.eachLayer(x => fadeLayer(x, f)); return; }
+  if (ly.setStyle) { const b = ly._vb || (ly._vb = {o:ly.options.opacity ?? 1, f:ly.options.fillOpacity ?? 0.2}); ly.setStyle({opacity:b.o * f, fillOpacity:b.f * f}); }
+}
+const vopSlider = id => `<label class="f">Transparence à l'affichage : <b id="vopV">${+S.vop[id] || 0} %</b><input id="fVop" type="range" min="0" max="90" step="5" value="${+S.vop[id] || 0}"><small style="display:block;margin-top:2px">Pour vous seulement, sur cet appareil : le relevé n'est pas modifié.</small></label>`;
+function wireVop(id, apply) {
+  const s = $('fVop'); if (!s) return;
+  s.disabled = false;
+  s.oninput = e => { e.stopPropagation(); const v = +s.value; if (v) S.vop[id] = v; else delete S.vop[id]; $('vopV').textContent = v + ' %'; apply(fadeF(id)); };
+  s.onchange = e => { e.stopPropagation(); save(); };
+}
 function draw() {
   group.clearLayers();
   for (const k in layers) delete layers[k];
@@ -994,7 +1010,7 @@ function draw() {
     m.on('click', ev => { if (mode || tipWork || (typeof editing !== 'undefined' && editing)) { map.fire('click', {latlng:ev.latlng}); return; } openPlace(p.id); });
     m.on('dragend', e => { const ll = e.target.getLatLng(); p.lat = ll.lat; p.lng = ll.lng; touch(p, 'lieu'); save(); });
     if (S.hide['a_' + (p.auteur || '')]) continue;
-    m.addTo(group); layers[p.id] = m;
+    m.addTo(group); layers[p.id] = m; fadeLayer(m, fadeF(p.id));
   }
   for (const it of S.items) {
     if (S.hide[it.cat] || S.hide['a_' + (it.auteur || '')]) continue;
@@ -1004,7 +1020,7 @@ function draw() {
       ly.on('dragend', e => { const ll = e.target.getLatLng(); it.coords = [[ll.lat, ll.lng]]; touch(it, 'phenomene'); save(); });
     } else ly = shapeOf(it);
     ly.on('click', ev => { if (mode || tipWork || (typeof editing !== 'undefined' && editing)) { if (ev.target instanceof L.Marker) map.fire('click', {latlng:ev.latlng}); return; } L.DomEvent.stop(ev); openItem(it.id); });
-    ly.addTo(group); layers[it.id] = ly;
+    ly.addTo(group); layers[it.id] = ly; fadeLayer(ly, fadeF(it.id));
   }
 }
 map.on('zoomend', () => { for (const it of S.items) if (it.geom === 'ligne' && layers[it.id]) layers[it.id].setStyle({weight:lineWeight(it)}); });
@@ -1102,6 +1118,7 @@ function openPlace(id, coords) {
   <label class="f">Type<select id="fType">${LTYPE.map(t => `<option ${t === p.type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
   <label class="f">Adresse<input id="fAddr" value="${esc(p.address)}"></label>
   <label class="f">Description, observations<textarea id="fNotes">${esc(p.notes)}</textarea></label>
+  ${id ? vopSlider(id) : ''}
   ${dateLine(p)}
   <label class="f">Confidentialité</label>${seg('priv', PRIV, p.privacy)}
   <p class="note">Un lieu privé n'est jamais envoyé : il n'apparaît que sur l'appareil où vous l'avez créé.</p>
@@ -1117,6 +1134,7 @@ function openPlace(id, coords) {
   };
   $('sX').onclick = closeSheet;
   readOnly(p);
+  if (id) wireVop(id, f => fadeLayer(layers[id], f));
   wireDel(() => { S.places = S.places.filter(x => x.id !== id); tomb(id, 'lieu'); S.items.forEach(i => { if (i.placeId === id) { i.placeId = ''; if (mine(i)) touch(i, 'phenomene'); } }); S.images.forEach(m => { if (m.placeId === id) { m.placeId = ''; if (mine(m)) touch(m, 'image'); } }); save(); closeSheet(); draw(); toast('Lieu supprimé'); });
 }
 
@@ -1160,6 +1178,7 @@ function openItem(id, work) {
   <div id="vibBox"></div>
   <div id="polBox"><label class="f">Polarité du réseau</label>${seg('pol', POL, it.polarity || 'pos')}<p class="note">Couleur fixée par le type de réseau.</p></div>
   ${zfill}${arms}${vnote}
+  ${id ? vopSlider(id) : ''}
   ${id && !isNet(it) ? '<div id="voteBox"></div>' : ''}
   <label class="f">Notes, méthode de détection<textarea id="fNotes">${esc(it.notes)}</textarea></label>
   ${dateLine(it)}
@@ -1177,10 +1196,10 @@ function openItem(id, work) {
   $('fCat').onchange = () => { $('fCol').value = CATS[$('fCat').value].c; if ($('fFill')) $('fFill').value = CATS[$('fCat').value].c; it.vib = ''; syncCat(); };
   if (orig && layers[id]) { group.removeLayer(layers[id]); needDraw = true; }
   const armUi = () => { const b = $('armBox'); if (!b) return; b.style.display = it.arms > 0 ? '' : 'none'; $('armNote').textContent = it.armLen > 0 ? `Bras de ${it.armLen.toFixed(1).replace('.', ',')} m, répartis à ${Math.round(360 / it.arms)}° les uns des autres.` : 'Touchez le bouton puis l\'endroit où arrive la pointe d\'un bras : les autres se placent à angles égaux.'; };
-  const preview = () => { temp.clearLayers(); shapeOf(it, true).addTo(temp); armUi(); if ($('trVal')) $('trVal').textContent = $('fTr').value + ' %'; };
+  const preview = () => { temp.clearLayers(); const sh = shapeOf(it, true).addTo(temp); if (id) fadeLayer(sh, fadeF(id)); armUi(); if ($('trVal')) $('trVal').textContent = $('fTr').value + ' %'; };
   syncCat(); preview();
   requestAnimationFrame(() => { if (id && focusOn(itemBounds(it))) return; if (innerWidth >= 760) return; const c = centroid(it), pt = map.latLngToContainerPoint(c), free = innerHeight - sheet.offsetHeight, want = Math.max(70, free / 2 + 20); if (pt.y > free - 30 || pt.y < 60) map.panBy([0, pt.y - want], {animate:true}); });
-  sheet.oninput = e => { if (!$("fCat") || !e.target.closest('label.f') || (orig && !mine(orig))) return; readForm(it); preview(); };
+  sheet.oninput = e => { if (e.target.id === 'fVop' || !$("fCat") || !e.target.closest('label.f') || (orig && !mine(orig))) return; readForm(it); preview(); };
   sheet.onchange = sheet.oninput;
   if ($('sTip')) $('sTip').onclick = () => { readForm(it); tipWork = {id, it}; sheet.classList.remove('open'); pending = null; $('hintTxt').textContent = "Touchez l'endroit où arrive la pointe d'un bras."; $('hintBtns').innerHTML = '<button class="btn" data-h="tipx">Retour à la fiche</button>'; $('hint').style.display = 'block'; };
   $('sOk').onclick = () => {
@@ -1193,6 +1212,7 @@ function openItem(id, work) {
   };
   $('sX').onclick = closeSheet;
   if (orig) readOnly(orig);
+  if (id) wireVop(id, f => fadeLayer(temp, f));
   if ($('voteBox')) { if (!mine(orig)) sheet.querySelector('.ro')?.after($('voteBox')); renderVotes(orig); }
   wireDel(() => { S.items = S.items.filter(x => x.id !== id); tomb(id, 'phenomene'); save(); closeSheet(); draw(); toast('Phénomène supprimé'); });
 }
@@ -1357,7 +1377,7 @@ $('bData').onclick = () => {
   sheet.innerHTML = `<button class="xtop" id="sX2" aria-label="Fermer">×</button><h2>Mes relevés</h2>
   <label class="f">Votre nom (inscrit sur chacun de vos relevés)<input id="fMe" value="${esc(S.me)}" placeholder="Ex. Al"></label>
   <details class="fold" data-fold="list" ${FOLD.list ? 'open' : ''}><summary>Mes relevés par lieu</summary><div id="plist"></div></details>
-  <details class="fold" data-fold="show" ${FOLD.show ? 'open' : ''}><summary>Afficher sur la carte</summary><div class="grid2">${filt}</div>${afilt ? `<h3>Opérateurs</h3><div class="grid2">${afilt}</div>` : ''}</details>
+  <details class="fold" data-fold="show" ${FOLD.show ? 'open' : ''}><summary>Afficher sur la carte</summary><label class="f">Transparence de tous les objets : <b id="gVopV">${+S.vopAll || 0} %</b><input id="gVop" type="range" min="0" max="90" step="5" value="${+S.vopAll || 0}"><small style="display:block;margin-top:2px">Pour vous seulement, sur cet appareil. Chaque fiche a aussi son propre réglage.</small></label><div class="grid2">${filt}</div>${afilt ? `<h3>Opérateurs</h3><div class="grid2">${afilt}</div>` : ''}</details>
   <h3>Partage en ligne</h3>
   ${syncPanel()}
   <h3>Échange par fichier</h3>
@@ -1373,6 +1393,8 @@ $('bData').onclick = () => {
   $('sX2').onclick = closeSheet;
   sheet.querySelectorAll('details[data-fold]').forEach(d => d.ontoggle = () => { FOLD[d.dataset.fold] = d.open; });
   renderPlist();
+  $('gVop').oninput = () => { S.vopAll = +$('gVop').value; $('gVopV').textContent = S.vopAll + ' %'; for (const p of S.places) fadeLayer(layers[p.id], fadeF(p.id)); for (const it of S.items) fadeLayer(layers[it.id], fadeF(it.id)); for (const m of S.images) if (imgEls[m.id]) placeImg(m, imgEls[m.id]); };
+  $('gVop').onchange = () => save();
   $('fMe').onchange = () => { S.me = $('fMe').value.trim(); for (const x of S.items) if (!x.auteur) { x.auteur = S.me; touch(x, 'phenomene'); } for (const x of S.places) if (!x.auteur) { x.auteur = S.me; touch(x, 'lieu'); } save(); draw(); };
   wireSyncPanel();
   $('xShare').onclick = () => shareGeo($('anon').checked);
@@ -1528,7 +1550,7 @@ async function drawImages() {
 function placeImg(m, el) {
   const p0 = map.latLngToLayerPoint(toLL(imgPt(m, 0, 0))), p1 = map.latLngToLayerPoint(toLL(imgPt(m, m.w, 0))), p2 = map.latLngToLayerPoint(toLL(imgPt(m, 0, m.h)));
   el.style.width = m.w + 'px'; el.style.height = m.h + 'px';
-  el.style.opacity = m.opacity ?? 0.8;
+  el.style.opacity = (m.opacity ?? 0.8) * (m === editing ? 1 : fadeF(m.id));
   el.style.transform = `matrix(${(p1.x - p0.x) / m.w},${(p1.y - p0.y) / m.w},${(p2.x - p0.x) / m.h},${(p2.y - p0.y) / m.h},${p0.x},${p0.y})`;
 }
 map.on('zoomend viewreset', () => { for (const m of S.images.concat(editing ? [editing] : [])) if (imgEls[m.id]) placeImg(m, imgEls[m.id]); if (editing) placeHandles(); });
@@ -1693,14 +1715,16 @@ function openImage(id) {
   <label class="f">Nom<input id="fName" value="${esc(m.name)}"></label>
   <label class="f">Transparence<input type="range" id="fOp" min="0" max="85" step="5" value="${Math.round(100 - (m.opacity ?? 0.75) * 100)}"></label>
   <label class="f">Partage</label>${seg('priv', [['partage', 'Partagé avec l\'équipe'], ['prive', 'Privé (ce téléphone)']], m.privacy || 'partage')}
+  ${mine(m) ? '' : vopSlider(id)}
   <div class="row" style="margin-top:14px"><button class="btn pri" id="sOk">Enregistrer</button><button class="btn" id="sAdj">Ajuster la position</button><button class="btn" id="sX">Fermer</button>${delBtn(id)}</div>`;
   sheet.classList.add('open');
   focusOn(L.latLngBounds([[0, 0], [m.w, 0], [0, m.h], [m.w, m.h]].map(([i, j]) => toLL(imgPt(m, i, j)))));
-  $('fOp').oninput = () => { if (imgEls[id]) imgEls[id].style.opacity = (100 - $('fOp').value) / 100; };
+  $('fOp').oninput = () => { if (imgEls[id]) imgEls[id].style.opacity = (100 - $('fOp').value) / 100 * fadeF(id); };
   $('sOk').onclick = () => { m.name = val('fName').trim(); m.opacity = (100 - $('fOp').value) / 100; m.privacy = segVal('priv') || 'partage'; m.placeId = val('fPlace'); touch(m, 'image'); save(); closeSheet(); drawImages(); toast('Enregistré'); };
   $('sAdj').onclick = () => { closeSheet(); startEdit(m, null, false); };
   $('sX').onclick = () => { closeSheet(); drawImages(); };
   readOnly(m);
+  if (!mine(m)) { $('fOp')?.closest('label')?.remove(); wireVop(id, () => { if (imgEls[id]) placeImg(m, imgEls[id]); }); }
   if (!mine(m)) $('sAdj')?.remove();
   wireDel(async () => { S.images = S.images.filter(x => x.id !== id); await idb.del(id); tomb(id, 'image'); save(); closeSheet(); drawImages(); toast('Image supprimée'); });
 }
@@ -1841,7 +1865,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796414710';
+const BUILD = '1796415102';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 async function checkUpdate() {
