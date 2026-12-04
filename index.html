@@ -918,11 +918,18 @@ const WORLD = {
 const withWorld = (k, ch) => L.layerGroup([WORLD[k](), ch]);
 const BASES = {
   osm:{n:'Plan', l:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxNativeZoom:19,maxZoom:22,attribution:'© contributeurs <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'})},
-  ortho:{n:'Photo', l:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:22,attribution:'Imagerie © Esri, Maxar, Earthstar Geographics'})},
-  swissimg:{n:'Photo CH', l:withWorld('ortho', L.tileLayer('https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg',{maxNativeZoom:20,maxZoom:22,bounds:CH,attribution:'© <a href="https://www.swisstopo.admin.ch">swisstopo</a> SWISSIMAGE'}))},
+  ortho:{n:'Photo', l:L.layerGroup([
+    WORLD.ortho(),
+    L.tileLayer('https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',{maxNativeZoom:19,maxZoom:22,bounds:L.latLngBounds([41.2, -5.6], [51.3, 9.8]),attribution:'© <a href="https://www.ign.fr">IGN</a>'}),
+    L.tileLayer('https://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/{z}/{y}/{x}.jpeg',{maxNativeZoom:20,maxZoom:22,bounds:L.latLngBounds([46.3, 9.4], [49.1, 17.3]),attribution:'© <a href="https://basemap.at">basemap.at</a>'}),
+    L.tileLayer.wms('https://geoservices.wallonie.be/arcgis/services/IMAGERIE/ORTHO_LAST/MapServer/WMSServer',{layers:'0',format:'image/png',transparent:true,maxZoom:22,bounds:L.latLngBounds([49.4, 2.4], [51.6, 6.5]),attribution:'© SPW Wallonie'}),
+    L.tileLayer.wms('https://geo.api.vlaanderen.be/omw/wms',{layers:'OMWRGB25VL,OMWRGB26VL',format:'image/png',transparent:true,version:'1.3.0',maxZoom:22,bounds:L.latLngBounds([50.6, 2.4], [51.6, 6.0]),attribution:'© Digitaal Vlaanderen'}),
+    L.tileLayer('https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg',{maxNativeZoom:20,maxZoom:22,bounds:CH,attribution:'© <a href="https://www.swisstopo.admin.ch">swisstopo</a> SWISSIMAGE'})
+  ])},
   swissmap:{n:'Carte CH', l:withWorld('osm', L.tileLayer('https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg',{maxNativeZoom:18,maxZoom:22,bounds:CH,attribution:'© <a href="https://www.swisstopo.admin.ch">swisstopo</a> Carte nationale'}))}
 };
-const BASE_DESC = {osm:'OpenStreetMap, monde entier', ortho:'Orthophoto, monde entier (Esri)', swissimg:'Orthophoto swisstopo, plus détaillée en Suisse (fond mondial ailleurs)', swissmap:'Carte nationale swisstopo en Suisse (fond mondial ailleurs)'};
+const BASE_DESC = {osm:'OpenStreetMap, monde entier', ortho:'Orthophoto la plus détaillée disponible : nationale en Suisse, France, Belgique et Autriche, Esri ailleurs', swissimg:'Orthophoto swisstopo, plus détaillée en Suisse (fond mondial ailleurs)', swissmap:'Carte nationale swisstopo en Suisse (fond mondial ailleurs)'};
+if (S.base === 'swissimg') S.base = 'ortho';
 if (!BASES[S.base]) S.base = 'osm';
 const map = L.map('map', {zoomControl:false, maxZoom:22, tap:true}).setView(S.view ? [S.view[0], S.view[1]] : [30, 10], S.view ? S.view[2] : 3);
 L.control.scale({imperial:false, position:'bottomleft'}).addTo(map);
@@ -1868,7 +1875,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796415406';
+const BUILD = '1796415776';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 async function checkUpdate() {
