@@ -1081,6 +1081,19 @@ function delBtn(id) { return id ? `<button class="btn del" id="sDel">Supprimer</
 function readOnly(x) { if (mine(x)) return; sheet.querySelector('#sOk')?.remove(); sheet.querySelector('#sDel')?.remove(); sheet.querySelectorAll('input,select,textarea,.seg button').forEach(e => e.disabled = true); sheet.querySelector('h2').insertAdjacentHTML('afterend', `<p class="ro">Relevé de ${esc(x.auteur)} : vous pouvez le consulter, seul son auteur peut le modifier.</p>`); }
 function wireDel(fn) { const b = sheet.querySelector('#sDel'); if (!b) return; b.onclick = () => { if (b.dataset.sure) { fn(); return; } b.dataset.sure = 1; b.textContent = 'Confirmer la suppression'; }; }
 
+/* cadrer l'objet ouvert : zoome si on est trop loin, sans dézoomer si on est déjà proche */
+function focusOn(b) {
+  if (!b || !b.isValid()) return false;
+  const mob = innerWidth < 760, here = map.getBounds();
+  if (map.getZoom() >= 16 && here.contains(b)) return false;
+  map.fitBounds(b, {maxZoom:19, paddingTopLeft:[30, 80], paddingBottomRight:mob ? [70, Math.round(innerHeight * 0.62) + 20] : [450, 30]});
+  return true;
+}
+function itemBounds(it) {
+  const b = L.latLngBounds(it.coords);
+  const r = it.geom === 'vortex' ? 13 : it.geom === 'cercle' ? Math.max(+it.radius || 1, +it.armLen || 0) : 3;
+  return b.isValid() ? b.getCenter().toBounds(2 * r).extend(b) : b;
+}
 function openPlace(id, coords) {
   const p = id ? S.places.find(x => x.id === id) : {lat:coords[0], lng:coords[1], privacy:'partage', type:'Maison'};
   if (!p) return;
@@ -1093,7 +1106,7 @@ function openPlace(id, coords) {
   <label class="f">Confidentialité</label>${seg('priv', PRIV, p.privacy)}
   <p class="note">Un lieu privé n'est jamais envoyé : il n'apparaît que sur l'appareil où vous l'avez créé.</p>
   <div class="row" style="margin-top:14px"><button class="btn pri" id="sOk">Enregistrer</button><button class="btn" id="sX">Fermer</button>${delBtn(id)}</div>`;
-  sheet.classList.add('open');
+  sheet.classList.add('open'); if (id) focusOn(L.latLng(p.lat, p.lng).toBounds(60));
   if (!id) { L.marker([p.lat, p.lng], {icon:icons.lieu()}).addTo(temp); }
   $('sOk').onclick = () => {
     Object.assign(p, {name:val('fName').trim() || 'Lieu sans nom', type:val('fType'), address:val('fAddr').trim(), notes:val('fNotes').trim(), date:val('fDate'), privacy:segVal('priv') || 'prive', maj:Date.now()});
@@ -1166,7 +1179,7 @@ function openItem(id, work) {
   const armUi = () => { const b = $('armBox'); if (!b) return; b.style.display = it.arms > 0 ? '' : 'none'; $('armNote').textContent = it.armLen > 0 ? `Bras de ${it.armLen.toFixed(1).replace('.', ',')} m, répartis à ${Math.round(360 / it.arms)}° les uns des autres.` : 'Touchez le bouton puis l\'endroit où arrive la pointe d\'un bras : les autres se placent à angles égaux.'; };
   const preview = () => { temp.clearLayers(); shapeOf(it, true).addTo(temp); armUi(); if ($('trVal')) $('trVal').textContent = $('fTr').value + ' %'; };
   syncCat(); preview();
-  requestAnimationFrame(() => { if (innerWidth >= 760) return; const c = centroid(it), pt = map.latLngToContainerPoint(c), free = innerHeight - sheet.offsetHeight, want = Math.max(70, free / 2 + 20); if (pt.y > free - 30 || pt.y < 60) map.panBy([0, pt.y - want], {animate:true}); });
+  requestAnimationFrame(() => { if (id && focusOn(itemBounds(it))) return; if (innerWidth >= 760) return; const c = centroid(it), pt = map.latLngToContainerPoint(c), free = innerHeight - sheet.offsetHeight, want = Math.max(70, free / 2 + 20); if (pt.y > free - 30 || pt.y < 60) map.panBy([0, pt.y - want], {animate:true}); });
   sheet.oninput = e => { if (!$("fCat") || !e.target.closest('label.f') || (orig && !mine(orig))) return; readForm(it); preview(); };
   sheet.onchange = sheet.oninput;
   if ($('sTip')) $('sTip').onclick = () => { readForm(it); tipWork = {id, it}; sheet.classList.remove('open'); pending = null; $('hintTxt').textContent = "Touchez l'endroit où arrive la pointe d'un bras."; $('hintBtns').innerHTML = '<button class="btn" data-h="tipx">Retour à la fiche</button>'; $('hint').style.display = 'block'; };
@@ -1682,7 +1695,7 @@ function openImage(id) {
   <label class="f">Partage</label>${seg('priv', [['partage', 'Partagé avec l\'équipe'], ['prive', 'Privé (ce téléphone)']], m.privacy || 'partage')}
   <div class="row" style="margin-top:14px"><button class="btn pri" id="sOk">Enregistrer</button><button class="btn" id="sAdj">Ajuster la position</button><button class="btn" id="sX">Fermer</button>${delBtn(id)}</div>`;
   sheet.classList.add('open');
-  const c = toLL(m.c); if (!map.getBounds().contains(c)) map.setView(c, Math.max(map.getZoom(), 18));
+  focusOn(L.latLngBounds([[0, 0], [m.w, 0], [0, m.h], [m.w, m.h]].map(([i, j]) => toLL(imgPt(m, i, j)))));
   $('fOp').oninput = () => { if (imgEls[id]) imgEls[id].style.opacity = (100 - $('fOp').value) / 100; };
   $('sOk').onclick = () => { m.name = val('fName').trim(); m.opacity = (100 - $('fOp').value) / 100; m.privacy = segVal('priv') || 'partage'; m.placeId = val('fPlace'); touch(m, 'image'); save(); closeSheet(); drawImages(); toast('Enregistré'); };
   $('sAdj').onclick = () => { closeSheet(); startEdit(m, null, false); };
@@ -1828,7 +1841,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796414270';
+const BUILD = '1796414710';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 async function checkUpdate() {
