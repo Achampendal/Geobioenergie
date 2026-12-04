@@ -744,6 +744,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .jbar span{flex:1}.jbar.err{background:#3a1d18;border-color:var(--bad)}
 .vgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:6px}
 .vgrid button{height:44px;border-radius:10px;border:2px solid var(--line);font-size:11px;color:#111;padding:0;display:flex;align-items:flex-end;justify-content:center;padding-bottom:2px}
+.kpis{clear:both;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}.kpis div{border:1px solid var(--line);border-radius:12px;padding:10px}.kpis b{display:block;font-size:24px}.kpis span{font-size:13px;color:var(--mute)}
 .vgrid.vib{grid-template-columns:repeat(4,minmax(0,1fr))}
 .vgrid.vib button{font-size:12px;font-weight:600;text-shadow:0 0 3px rgba(255,255,255,.7)}
 .vgrid.vib button.dk{color:#fff;text-shadow:0 0 3px rgba(0,0,0,.8)}
@@ -1232,6 +1233,56 @@ async function openRes() {
 }
 $('bRes').onclick = openRes;
 
+/* ---------- administration : statistiques de la communauté ---------- */
+let presSent = '';
+function presence() {
+  if (!ONLINE || !S.code || !S.me || presSent === S.me) return;
+  presSent = S.me; rpc('geobio_presence', {p_code:S.code, p_nom:S.me}).catch(() => { presSent = ''; });
+}
+const fdate = s => s ? new Date(s).toLocaleDateString('fr-CH', {day:'2-digit', month:'2-digit', year:'2-digit'}) : '';
+async function openAdmin() {
+  setMode(null);
+  const head = `<button class="xtop" id="sX2" aria-label="Fermer">×</button><h2>Administration</h2>`;
+  const wire = () => { $('sX2').onclick = closeSheet; if ($('sX')) $('sX').onclick = closeSheet; };
+  if (!S.admin) {
+    sheet.innerHTML = head + `<p class="note">Réservé aux responsables (code administrateur). Tout le monde peut contribuer sans ce code.</p>
+    <label class="f">Code administrateur<input id="fAdm" autocomplete="off" autocapitalize="characters"></label>
+    <div class="row"><button class="btn pri" id="aOk">Ouvrir les statistiques</button><button class="btn" id="sX">Fermer</button></div>`;
+    sheet.classList.add('open'); sheet.dataset.panel = 'admin'; wire();
+    $('aOk').onclick = () => { const c = $('fAdm').value.trim(); if (!c) return; S.admin = c; save(); openAdmin(); };
+    return;
+  }
+  sheet.innerHTML = head + '<p class="note">Chargement des statistiques…</p>'; sheet.classList.add('open'); sheet.dataset.panel = 'admin'; wire();
+  let st;
+  try { st = await rpc('geobio_stats', {p_admin:S.admin}); }
+  catch (e) {
+    if (sheet.dataset.panel !== 'admin') return;
+    const bad = e.message === 'code';
+    if (bad) { S.admin = ''; save(); }
+    sheet.innerHTML = head + `<p class="note">${bad ? 'Code administrateur incorrect.' : navigator.onLine ? 'Statistiques indisponibles : la mise à jour « supabase-administration.sql » n\'est peut-être pas encore installée.' : 'Pas de réseau.'}</p><div class="row">${bad ? '<button class="btn pri" id="aRe">Réessayer</button>' : ''}<button class="btn" id="sX">Fermer</button></div>`;
+    wire(); if ($('aRe')) $('aRe').onclick = openAdmin; return;
+  }
+  if (sheet.dataset.panel !== 'admin') return;
+  const ps = st.personnes || [], t = st.totaux || {}, contrib = ps.filter(p => p.lieux + p.phenomenes + p.images + p.avis > 0).length;
+  const mois = st.mois || [], mx = Math.max(1, ...mois.map(m => m.releves));
+  const mN = m => { const [y, mm] = m.split('-'); return new Date(+y, +mm - 1, 1).toLocaleDateString('fr-CH', {month:'short', year:'numeric'}); };
+  sheet.innerHTML = head + `
+  <div class="kpis"><div><b>${ps.length}</b><span>personnes dans la communauté</span></div><div><b>${contrib}</b><span>ont déjà contribué</span></div>
+  <div><b>${t.phenomenes || 0}</b><span>phénomènes</span></div><div><b>${t.lieux || 0}</b><span>lieux partagés</span></div><div><b>${t.images || 0}</b><span>relevés en image</span></div><div><b>${t.avis || 0}</b><span>avis de couleur</span></div></div>
+  <details class="fold" open><summary>Par personne (${ps.length})</summary><div class="rtab"><table><tr><th>Nom</th><th>Phén.</th><th>Lieux</th><th>Images</th><th>Avis</th><th>Depuis</th><th>Dernière fois</th></tr>
+  ${ps.map(p => `<tr><td style="text-align:left">${esc(p.affiche || p.nom)}</td><td>${p.phenomenes}</td><td>${p.lieux}</td><td>${p.images}</td><td>${p.avis}</td><td>${fdate(p.premier)}</td><td>${fdate(p.dernier)}</td></tr>`).join('')}</table></div></details>
+  <details class="fold"><summary>Activité par mois</summary>${mois.map(m => `<div class="vbar"><span>${mN(m.m)}</span><span><i style="width:${Math.max(4, Math.round(m.releves / mx * 100))}%;background:var(--acc)"></i></span><b>${m.releves} · ${m.actifs} pers.</b></div>`).join('') || '<p class="note">Pas encore d\'activité.</p>'}</details>
+  <p class="note">Une personne = un nom saisi dans l'application (sans compte). Les lieux privés ne quittent jamais l'appareil et ne sont pas comptés.${st.avec_presence ? '' : ' Les personnes qui ouvrent l\'application sans rien ajouter seront comptées à partir de maintenant.'}</p>
+  <div class="row"><button class="btn pri" id="aCsv">Télécharger (tableur)</button><button class="btn" id="aOut">Oublier le code sur cet appareil</button><button class="btn" id="sX">Fermer</button></div>`;
+  wire();
+  $('aOut').onclick = () => { S.admin = ''; save(); closeSheet(); toast('Code administrateur oublié'); };
+  $('aCsv').onclick = () => {
+    const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+    const rows = [['nom', 'phenomenes', 'lieux', 'images', 'avis', 'premiere_activite', 'derniere_activite']].concat(ps.map(p => [p.affiche || p.nom, p.phenomenes, p.lieux, p.images, p.avis, (p.premier || '').slice(0, 10), (p.dernier || '').slice(0, 10)]));
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + rows.map(r => r.map(q).join(';')).join('\r\n')], {type:'text/csv'})); a.download = 'geobio-communaute-' + today() + '.csv'; a.click();
+  };
+}
+
 /* ---------- données : liste, filtres, export ---------- */
 function centroid(it) { const c = it.coords; return [c.reduce((a, p) => a + p[0], 0) / c.length, c.reduce((a, p) => a + p[1], 0) / c.length]; }
 const FOLD = {img:false, list:false, show:false};
@@ -1259,8 +1310,9 @@ $('bData').onclick = () => {
   <label class="chk"><input type="checkbox" id="anon">Version anonymisée (sans les lieux privés ni leurs phénomènes, sans noms ni notes)</label>
   <div class="row"><button class="btn pri" id="xGeo">GeoJSON</button><button class="btn" id="xCsv">CSV (tableur)</button><button class="btn" id="xImp">Importer…</button></div>
   <p class="note">Le GeoJSON s'ouvre dans QGIS, Google Earth ou map.geo.admin.ch. Gardez-en une copie : c'est aussi votre sauvegarde, à réimporter sur un autre appareil.${canStore ? '' : ' Ce navigateur ne garde pas les relevés : exportez avant de fermer.'}</p>
-  <div class="row"><button class="btn" id="sX">Fermer</button></div>`;
+  <div class="row"><button class="btn" id="sX">Fermer</button><button class="btn" id="xAdm">Administration</button></div>`;
   sheet.classList.add('open'); sheet.dataset.panel = 'data';
+  $('xAdm').onclick = openAdmin;
   $('sX2').onclick = closeSheet;
   sheet.querySelectorAll('details[data-fold]').forEach(d => d.ontoggle = () => { FOLD[d.dataset.fold] = d.open; });
   $('fMe').onchange = () => { S.me = $('fMe').value.trim(); for (const x of S.items) if (!x.auteur) { x.auteur = S.me; touch(x, 'phenomene'); } for (const x of S.places) if (!x.auteur) { x.auteur = S.me; touch(x, 'lieu'); } save(); draw(); };
@@ -1692,7 +1744,7 @@ async function sync() {
       for (const r of rows) { if (await applyRow(r)) { changed = true; if (!r.supprime) nRecv++; } S.since = r.recu; }
       if (rows.length < 300) break;
     }
-    syncErr = ''; lastOk = Date.now(); if (!RES && !resTried) { resTried = true; loadRes().catch(() => {}); } setDot(Object.keys(S.dirty).length ? 'wait' : 'ok');
+    syncErr = ''; lastOk = Date.now(); if (!RES && !resTried) { resTried = true; loadRes().catch(() => {}); } presence(); setDot(Object.keys(S.dirty).length ? 'wait' : 'ok');
   } catch (e) {
     syncErr = e.message === 'code' ? "Code d'équipe refusé" : 'Pas de connexion au serveur'; setDot('err');
   } finally {
@@ -1737,7 +1789,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796403382';
+const BUILD = '1796412988';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 async function checkUpdate() {
