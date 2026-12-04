@@ -697,7 +697,7 @@ button{cursor:pointer}
 .credit{margin:5px 0 0;text-align:center;font-size:12px;color:var(--mute)}.credit a{color:var(--ink)}
 .wm{position:fixed;z-index:999;top:calc(env(safe-area-inset-top) + 62px);right:62px;display:flex;flex-direction:column;align-items:center;gap:2px;opacity:.72;pointer-events:none;background:rgba(255,255,255,.6);border-radius:12px;padding:6px 8px 4px}
 .wm img{width:52px;height:52px}.wm span{font-size:12px;font-weight:600;color:#7b1a55;letter-spacing:.02em}
-.tools button{flex:1 0 64px;height:58px;border-radius:12px;border:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px}
+.tools button{flex:1 0 50px;height:58px;border-radius:12px;border:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px}
 .tools button svg{width:22px;height:22px}
 .tools button.on{background:var(--acc);color:#1b1404;border-color:var(--acc)}
 .hint{position:fixed;z-index:1001;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 94px);background:var(--panel);border:1px solid var(--acc);border-radius:14px;padding:10px 12px;display:none}
@@ -731,6 +731,13 @@ label.f{display:block;margin:10px 0 0;font-size:14px;color:var(--mute)}
 .sd.ok{background:var(--good)}.sd.wait{background:var(--acc)}.sd.err{background:var(--bad)}
 #bData{position:relative}
 .ro{background:#22322c;border-radius:10px;padding:8px 10px;font-size:14px;color:var(--mute);margin-top:10px}
+.rimg{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;max-width:none!important;user-select:none}
+.leaflet-zoom-anim .rimg{visibility:hidden}
+.hd{width:26px;height:26px;border-radius:50%;background:var(--acc);border:3px solid #1b1404;box-shadow:0 1px 4px rgba(0,0,0,.6)}
+.hd.mv{width:34px;height:34px;background:#fff}.hd.sd2{border-radius:6px;background:#9fe3ff}
+.cal{width:22px;height:22px;border-radius:50%;border:3px solid #fff;background:#e02424;color:#fff;font:700 12px/16px system-ui;text-align:center}
+.cal.t{background:#1e5fe0}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .toast{position:fixed;z-index:1004;left:50%;bottom:calc(env(safe-area-inset-bottom) + 102px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
 .toast.show{opacity:1}
 .pin{width:30px;height:38px}
@@ -771,6 +778,7 @@ label.f{display:block;margin:10px 0 0;font-size:14px;color:var(--mute)}
   <button data-t="ligne"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 19 9 9l6 6 6-11"/></svg>Ligne</button>
   <button data-t="cercle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8" stroke-dasharray="3 2"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>Cercle</button>
   <button data-t="zone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7 11 3l9 6-3 11H6z" fill="currentColor" fill-opacity=".25"/></svg>Zone</button>
+  <button data-t="image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.6" fill="currentColor"/></svg>Image</button>
   <button data-t="vortex"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 12c0-1 1-2 2-1.5s1.5 2.5 0 3.5-4 .5-4.5-1.5S11 8 13.5 8 18 10 17.5 13s-3.5 5.5-6.5 5S5.5 14 6.5 10 12 4.5 15 5"/></svg>Vortex</button>
 </nav>
 <p class="credit">Créé par <a href="https://www.geobioenergie.ch" target="_blank" rel="noopener">www.geobioenergie.ch</a> Champendal/Domon</p>
@@ -783,6 +791,7 @@ label.f{display:block;margin:10px 0 0;font-size:14px;color:var(--mute)}
 
 <section class="sheet" id="sheet" aria-live="polite"></section>
 <div class="toast" id="toast"></div>
+<input type="file" id="imgIn" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg,application/pdf,.pdf" hidden>
 <input type="file" id="fileIn" accept=".geojson,.json,application/json" hidden>
 
 <script>/* @preserve
@@ -796,7 +805,7 @@ label.f{display:block;margin:10px 0 0;font-size:14px;color:var(--mute)}
 const KEY = 'geobio-carte-v1';
 const SUPA = {url:'https://hyrdlftlnrefzcplkgiy.supabase.co', key:'sb_publishable_p1kZ5D8vXhM2lPyMI3C05Q_arbrDRw-'};
 const ONLINE = /^https:\/\//.test(SUPA.url) && SUPA.key.length > 20;
-let syncTimer = null, syncing = false, syncState = '', syncErr = '', lastOk = 0;
+let syncTimer = null, syncing = false, syncState = '', syncErr = '', lastOk = 0, dbVersion = 0;
 const CATS = {
   hartmann:{n:'Réseau Hartmann',c:'#e02424',g:'ligne',net:1},
   curry:{n:'Réseau Curry',c:'#1f6b35',g:'ligne',net:1},
@@ -838,6 +847,7 @@ if (!canStore) { const w = $('warn'); w.innerHTML = "Ce navigateur ne permet pas
 for (const it of S.items) { if (!CATS[it.cat]) it.cat = 'autre'; it.polarity = isNet(it) ? (it.polarity === '-' || it.polarity === 'neg' ? 'neg' : 'pos') : ''; delete it.effect; delete it.intensity; fixColor(it); }
 if (typeof S.me !== 'string') S.me = '';
 if (!S.dirty || typeof S.dirty !== 'object') S.dirty = {};
+if (!Array.isArray(S.images)) S.images = [];
 if (typeof S.since !== 'string') S.since = '1970-01-01T00:00:00Z';
 if (typeof S.code !== 'string') S.code = '';
 const mine = x => !x.auteur || !S.me || x.auteur === S.me;
@@ -910,6 +920,7 @@ map.on('zoomend', () => { for (const it of S.items) if (it.geom === 'ligne' && l
 /* ---------- dessin ---------- */
 let mode = null, pts = [], temp = L.layerGroup().addTo(map);
 function setMode(t) {
+  if (t && typeof stopEdit === 'function' && editing) stopEdit(true);
   mode = t; pts = []; temp.clearLayers();
   document.querySelectorAll('.tools button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   t ? map.doubleClickZoom.disable() : map.doubleClickZoom.enable();
@@ -950,13 +961,14 @@ function addPt(ll) {
 }
 function finish() { const g = mode, c = pts.slice(); setMode(null); newItem(g, c); }
 map.on('click', e => { if (mode) addPt(e.latlng); });
-$('tools').onclick = e => { const b = e.target.closest('button'); if (!b) return; setMode(mode === b.dataset.t ? null : b.dataset.t); };
+$('tools').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.t === 'image') { setMode(null); stopEdit(true); $('imgIn').click(); return; } setMode(mode === b.dataset.t ? null : b.dataset.t); };
 
 /* ---------- fiches ---------- */
 const sheet = $('sheet');
 let pending = null;
 const sheetMO = new MutationObserver(() => { sheet.scrollTop = 0; }); sheetMO.observe(sheet, {childList:true});
-function closeSheet() { sheet.classList.remove('open'); sheet.dataset.panel = ''; pending = null; temp.clearLayers(); }
+let needDraw = false;
+function closeSheet() { if (needDraw) { needDraw = false; setTimeout(draw, 0); } sheet.classList.remove('open'); sheet.dataset.panel = ''; pending = null; temp.clearLayers(); }
 function seg(name, opts, val) { return `<div class="seg" data-seg="${name}">${opts.map(([v, t]) => `<button type="button" data-v="${esc(v)}" class="${v === val ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>`; }
 sheet.addEventListener('click', e => { const b = e.target.closest('.seg button'); if (!b) return; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
 const segVal = n => sheet.querySelector(`[data-seg="${n}"] .on`)?.dataset.v;
@@ -1051,7 +1063,7 @@ function centroid(it) { const c = it.coords; return [c.reduce((a, p) => a + p[0]
 $('bData').onclick = () => {
   setMode(null);
   const cnt = k => S.items.filter(i => i.cat === k).length;
-  const filt = `<label class="chk"><input type="checkbox" data-h="lieu" ${S.hide.lieu ? '' : 'checked'}><span class="sw" style="background:var(--acc)"></span>Lieux (${S.places.length})</label>`
+  const filt = `<label class="chk"><input type="checkbox" data-h="lieu" ${S.hide.lieu ? '' : 'checked'}><span class="sw" style="background:var(--acc)"></span>Lieux (${S.places.length})</label><label class="chk"><input type="checkbox" data-h="img" ${S.hide.img ? '' : 'checked'}><span class="sw" style="background:#9fe3ff"></span>Relevés en image (${S.images.length})</label>`
     + Object.entries(CATS).map(([k, c]) => `<label class="chk"><input type="checkbox" data-h="${k}" ${S.hide[k] ? '' : 'checked'}><span class="sw" style="background:${c.c}"></span>${c.n} (${cnt(k)})</label>`).join('');
   const authors = [...new Set(S.items.concat(S.places).map(x => x.auteur || ''))].sort();
   const afilt = authors.length > 1 ? authors.map(a => `<label class="chk"><input type="checkbox" data-h="a_${esc(a)}" ${S.hide['a_' + a] ? '' : 'checked'}>${esc(a || 'Sans nom')}</label>`).join('') : '';
@@ -1059,6 +1071,7 @@ $('bData').onclick = () => {
     + S.items.map(i => `<button data-go="${esc(i.id)}"><span class="sw" style="background:${esc(i.color)}"></span><span>${esc(i.name || CATS[i.cat].n)}<small>${esc(CATS[i.cat].n)}${isNet(i) ? (i.polarity === 'neg' ? ' négatif' : ' positif') : ''}${i.placeId ? ' · ' + esc(placeName(i.placeId)) : ''}${i.auteur ? ' · ' + esc(i.auteur) : ''}</small></span></button>`).join('');
   sheet.innerHTML = `<h2>Mes relevés</h2>
   <label class="f">Votre nom (inscrit sur chacun de vos relevés)<input id="fMe" value="${esc(S.me)}" placeholder="Ex. Al"></label>
+  ${S.images.length ? `<h3>Relevés en image</h3><div class="list">${S.images.map(m => `<button data-img="${esc(m.id)}"><span class="sw" style="background:#9fe3ff"></span><span>${esc(m.name || 'Relevé')}<small>${m.privacy === 'prive' ? 'Privé' : 'Partagé'}${m.auteur ? ' · ' + esc(m.auteur) : ''}</small></span></button>`).join('')}</div>` : ''}
   <h3>Liste</h3><div class="list">${list || '<p class="note">Aucun relevé pour l\'instant. Choisissez un outil en bas de l\'écran puis touchez la carte.</p>'}</div>
   <h3>Afficher sur la carte</h3><div class="grid2">${filt}</div>${afilt ? `<h3>Opérateurs</h3><div class="grid2">${afilt}</div>` : ''}
   <h3>Partage en ligne</h3>
@@ -1076,7 +1089,8 @@ $('bData').onclick = () => {
   wireSyncPanel();
   $('xShare').onclick = () => shareGeo($('anon').checked);
   $('xImp2').onclick = () => $('fileIn').click();
-  sheet.querySelectorAll('[data-h]').forEach(c => c.onchange = () => { S.hide[c.dataset.h] = !c.checked; save(); draw(); });
+  sheet.querySelectorAll('[data-h]').forEach(c => c.onchange = () => { S.hide[c.dataset.h] = !c.checked; save(); draw(); drawImages(); });
+  sheet.querySelectorAll('[data-img]').forEach(b => b.onclick = () => { closeSheet(); openImage(b.dataset.img); });
   sheet.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
     const id = b.dataset.go, p = S.places.find(x => x.id === id), it = S.items.find(x => x.id === id);
     closeSheet();
@@ -1199,6 +1213,227 @@ $('res').onclick = e => { const b = e.target.closest('[data-ll]'); if (!b) retur
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { const b = $('res').querySelector('[data-ll]'); if (b) b.click(); } });
 map.on('click', () => { $('res').style.display = 'none'; });
 
+/* ---------- relevés en image ---------- */
+const idb = (() => {
+  let dbp = null;
+  const open = () => dbp || (dbp = new Promise((ok, ko) => { try { const r = indexedDB.open('geobio-images', 1); r.onupgradeneeded = () => r.result.createObjectStore('img'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); } catch (e) { ko(e); } }));
+  const tx = (mode, fn) => open().then(db => new Promise((ok, ko) => { const t = db.transaction('img', mode), st = t.objectStore('img'), q = fn(st); t.oncomplete = () => ok(q && q.result); t.onerror = () => ko(t.error); }));
+  const mem = {};
+  return {
+    get: id => tx('readonly', s => s.get(id)).catch(() => mem[id]),
+    set: (id, v) => tx('readwrite', s => s.put(v, id)).catch(() => { mem[id] = v; }),
+    del: id => tx('readwrite', s => s.delete(id)).catch(() => { delete mem[id]; })
+  };
+})();
+const P3857 = L.CRS.EPSG3857;
+const toM = ll => { const p = P3857.project(L.latLng(ll)); return [p.x, p.y]; };
+const toLL = m => P3857.unproject(L.point(m[0], m[1]));
+const imgPt = (m, i, j) => [m.c[0] + (i - m.w / 2) * m.ux[0] + (j - m.h / 2) * m.uy[0], m.c[1] + (i - m.w / 2) * m.ux[1] + (j - m.h / 2) * m.uy[1]];
+const imgPane = map.createPane('releves'); imgPane.style.zIndex = 350;
+const imgEls = {};
+async function drawImages() {
+  const want = new Set(S.hide.img ? [] : S.images.map(m => m.id));
+  if (editing) want.add(editing.id);
+  for (const id in imgEls) if (!want.has(id)) { imgEls[id].remove(); delete imgEls[id]; }
+  for (const m of S.images.concat(editing && !S.images.includes(editing) ? [editing] : [])) {
+    if (!want.has(m.id)) continue;
+    let el = imgEls[m.id];
+    if (!el) { el = imgEls[m.id] = document.createElement('img'); el.className = 'rimg'; el.alt = ''; imgPane.appendChild(el); const src = m === editing && editSrc ? editSrc : await idb.get(m.id); if (src) el.src = src; }
+    placeImg(m, el);
+  }
+}
+function placeImg(m, el) {
+  const p0 = map.latLngToLayerPoint(toLL(imgPt(m, 0, 0))), p1 = map.latLngToLayerPoint(toLL(imgPt(m, m.w, 0))), p2 = map.latLngToLayerPoint(toLL(imgPt(m, 0, m.h)));
+  el.style.width = m.w + 'px'; el.style.height = m.h + 'px';
+  el.style.opacity = m.opacity ?? 0.8;
+  el.style.transform = `matrix(${(p1.x - p0.x) / m.w},${(p1.y - p0.y) / m.w},${(p2.x - p0.x) / m.h},${(p2.y - p0.y) / m.h},${p0.x},${p0.y})`;
+}
+map.on('zoomend viewreset', () => { for (const m of S.images.concat(editing ? [editing] : [])) if (imgEls[m.id]) placeImg(m, imgEls[m.id]); if (editing) placeHandles(); });
+
+/* lecture et compression */
+async function fileToCanvas(file) {
+  const name = file.name.toLowerCase();
+  if (file.type === 'application/pdf' || name.endsWith('.pdf')) {
+    toast('Lecture du PDF…');
+    const pdfjs = await import('./pdfjs/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('./pdfjs/pdf.worker.min.mjs', location.href).href;
+    const doc = await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+    const page = await doc.getPage(1), v1 = page.getViewport({scale:1});
+    const scale = Math.min(4, 2000 / Math.max(v1.width, v1.height)), vp = page.getViewport({scale});
+    const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+    await page.render({canvas:cv, canvasContext:cv.getContext('2d'), viewport:vp, background:'rgba(0,0,0,0)'}).promise;
+    return cv;
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const im = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error('image')); i.src = url; });
+    let w = im.naturalWidth || 1600, h = im.naturalHeight || 1200;
+    if (name.endsWith('.svg') || file.type === 'image/svg+xml') { const k = 2000 / Math.max(w, h); w *= k; h *= k; }
+    const cv = document.createElement('canvas'); cv.width = Math.round(w); cv.height = Math.round(h);
+    cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+    return cv;
+  } finally { URL.revokeObjectURL(url); }
+}
+const blobOf = (cv, type, q) => new Promise(ok => cv.toBlob(b => ok(b), type, q));
+const dataUrl = b => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); });
+async function compress(src, limit = 200000) {
+  for (const side of [1800, 1500, 1200, 1000, 800, 650, 500]) {
+    const k = Math.min(1, side / Math.max(src.width, src.height));
+    const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(src.width * k)); cv.height = Math.max(1, Math.round(src.height * k));
+    cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height);
+    for (const q of [0.82, 0.68, 0.55]) { const b = await blobOf(cv, 'image/webp', q); if (b && b.type === 'image/webp' && b.size <= limit) return {blob:b, w:cv.width, h:cv.height}; if (!b || b.type !== 'image/webp') break; }
+    const png = await blobOf(cv, 'image/png'); if (png && png.size <= limit) return {blob:png, w:cv.width, h:cv.height};
+    const c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height; const x = c2.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c2.width, c2.height); x.drawImage(cv, 0, 0);
+    for (const q of [0.8, 0.65]) { const b = await blobOf(c2, 'image/jpeg', q); if (b && b.size <= limit) return {blob:b, w:cv.width, h:cv.height}; }
+  }
+  throw new Error('trop lourd');
+}
+$('imgIn').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  try {
+    toast("Préparation de l'image…");
+    const cv = await fileToCanvas(file);
+    const {blob, w, h} = await compress(cv);
+    const src = await dataUrl(blob);
+    const b = map.getBounds(), sw = toM(b.getSouthWest()), ne = toM(b.getNorthEast());
+    const W = Math.min(ne[0] - sw[0], (ne[1] - sw[1]) * w / h) * 0.7, s = W / w;
+    const c = toM(map.getCenter());
+    const m = {id:uid(), name:file.name.replace(/\.[^.]+$/, ''), w, h, c, ux:[s, 0], uy:[0, -s], opacity:0.75, privacy:'partage', auteur:S.me, maj:0};
+    startEdit(m, src, true);
+    toast(`Image prête (${Math.round(blob.size / 1024)} Ko)`);
+  } catch (err) { toast(err.message === 'trop lourd' ? 'Image impossible à réduire sous 200 Ko' : 'Fichier illisible'); }
+};
+
+/* calage */
+let editing = null, editSrc = null, editIsNew = false, editBackup = null, handles = null, cal = null;
+const hIcon = cls => L.divIcon({className:'', iconSize:[34, 34], iconAnchor:[17, 17], html:`<div style="width:34px;height:34px;display:flex;align-items:center;justify-content:center"><div class="hd ${cls}"></div></div>`});
+function placeHandles() {
+  const m = editing; if (!m || !handles) return;
+  handles.mv.setLatLng(toLL(m.c)); handles.co.setLatLng(toLL(imgPt(m, m.w, m.h)));
+  handles.ri.setLatLng(toLL(imgPt(m, m.w, m.h / 2))); handles.bo.setLatLng(toLL(imgPt(m, m.w / 2, m.h)));
+}
+function startEdit(m, src, isNew) {
+  stopEdit(true);
+  editing = m; editSrc = src || null; editIsNew = !!isNew; editBackup = JSON.stringify(m);
+  map.doubleClickZoom.disable();
+  const mk = cls => L.marker([0, 0], {icon:hIcon(cls), draggable:true, zIndexOffset:2000}).addTo(map);
+  handles = {mv:mk('mv'), co:mk(''), ri:mk('sd2'), bo:mk('sd2')};
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+  handles.mv.on('drag', e => { m.c = toM(e.target.getLatLng()); upd(); });
+  handles.co.on('drag', e => {
+    const o = sub(imgPt(m, m.w, m.h), m.c), v = sub(toM(e.target.getLatLng()), m.c), d = o[0] * o[0] + o[1] * o[1]; if (!d) return;
+    const kr = (v[0] * o[0] + v[1] * o[1]) / d, ki = (v[1] * o[0] - v[0] * o[1]) / d;
+    const rot = u => [u[0] * kr - u[1] * ki, u[0] * ki + u[1] * kr];
+    m.ux = rot(m.ux); m.uy = rot(m.uy); upd();
+  });
+  const stretch = (key, half) => e => {
+    const u = m[key], len = Math.hypot(u[0], u[1]), dir = [u[0] / len, u[1] / len], v = sub(toM(e.target.getLatLng()), m.c);
+    const nl = Math.max(len * 0.05, (v[0] * dir[0] + v[1] * dir[1]) / half); m[key] = [dir[0] * nl, dir[1] * nl]; upd();
+  };
+  handles.ri.on('drag', stretch('ux', m.w / 2));
+  handles.bo.on('drag', stretch('uy', m.h / 2));
+  for (const k in handles) handles[k].on('dragend', placeHandles);
+  const upd = () => { if (imgEls[m.id]) placeImg(m, imgEls[m.id]); };
+  drawImages().then(placeHandles);
+  editHint();
+}
+function editHint() {
+  const m = editing, h = $('hint');
+  const step = cal ? ['Touchez sur l\'image un repère bien visible (angle de mur, arbre…).', 'Touchez maintenant sur la carte l\'endroit réel de ce repère.', 'Touchez sur l\'image un 2e repère, éloigné du premier.', 'Touchez sur la carte l\'endroit réel de ce 2e repère.'][cal.step] : '';
+  $('hintTxt').innerHTML = cal ? `<b>Calage par 2 points (${Math.floor(cal.step / 2) + 1}/2)</b><br>${step}`
+    : `Rond blanc : déplacer. Rond orange : tourner et agrandir. Carrés bleus : étirer.<br><label style="font-size:14px;color:var(--mute)">Transparence<input type="range" id="eOp" min="0.15" max="1" step="0.05" value="${m.opacity ?? 0.75}"></label>`;
+  $('hintBtns').innerHTML = cal ? `<button class="btn" data-e="calx">Annuler le calage</button>`
+    : `<button class="btn" data-e="cal">Caler par 2 points</button><button class="btn pri" data-e="ok">Terminé</button><button class="btn" data-e="quit">Annuler</button>`;
+  h.style.display = 'block';
+  const op = $('eOp'); if (op) op.oninput = () => { m.opacity = +op.value; if (imgEls[m.id]) imgEls[m.id].style.opacity = m.opacity; };
+}
+function stopEdit(silent) {
+  if (!editing) return;
+  const m = editing;
+  if (handles) for (const k in handles) map.removeLayer(handles[k]);
+  handles = null; cal = null; temp.clearLayers();
+  if (editIsNew && !S.images.includes(m)) { if (imgEls[m.id]) { imgEls[m.id].remove(); delete imgEls[m.id]; } }
+  else if (silent && editBackup) Object.assign(m, JSON.parse(editBackup));
+  editing = null; editSrc = null; map.doubleClickZoom.enable(); $('hint').style.display = 'none';
+  drawImages();
+}
+$('hintBtns').addEventListener('click', async e => {
+  const a = e.target.closest('button')?.dataset.e; if (!a || !editing) return;
+  e.stopImmediatePropagation();
+  const m = editing;
+  if (a === 'quit') { stopEdit(true); return; }
+  if (a === 'cal') { cal = {step:0, pts:[]}; for (const k in handles) map.removeLayer(handles[k]); editHint(); return; }
+  if (a === 'calx') { cal = null; temp.clearLayers(); for (const k in handles) handles[k].addTo(map); placeHandles(); editHint(); return; }
+  if (a === 'ok') {
+    if (editIsNew) { await idb.set(m.id, editSrc); S.images.push(m); }
+    touch(m, 'image'); if (!m.auteur) m.auteur = S.me;
+    editBackup = null; editIsNew = false; const id = m.id;
+    if (handles) for (const k in handles) map.removeLayer(handles[k]);
+    handles = null; editing = null; editSrc = null; map.doubleClickZoom.enable(); $('hint').style.display = 'none';
+    save(); drawImages(); toast('Relevé image enregistré'); openImage(id);
+  }
+}, true);
+map.on('click', e => {
+  if (!editing || !cal) return;
+  const m = editing, p = toM(e.latlng);
+  if (cal.step % 2 === 0) {
+    const a = m.ux, b = m.uy, det = a[0] * b[1] - a[1] * b[0], d = [p[0] - m.c[0], p[1] - m.c[1]];
+    const i = (d[0] * b[1] - d[1] * b[0]) / det + m.w / 2, j = (a[0] * d[1] - a[1] * d[0]) / det + m.h / 2;
+    if (i < 0 || j < 0 || i > m.w || j > m.h) { toast("Touchez à l'intérieur de l'image"); return; }
+    cal.pts.push({i, j});
+    L.marker(e.latlng, {icon:L.divIcon({className:'', iconSize:[22, 22], html:`<div class="cal">${cal.step / 2 + 1}</div>`}), interactive:false}).addTo(temp);
+  } else {
+    cal.pts[cal.pts.length - 1].t = p;
+    L.marker(e.latlng, {icon:L.divIcon({className:'', iconSize:[22, 22], html:`<div class="cal t">${(cal.step - 1) / 2 + 1}</div>`}), interactive:false}).addTo(temp);
+  }
+  cal.step++;
+  if (cal.step === 4) {
+    const [A, B] = cal.pts, s1 = imgPt(m, A.i, A.j), s2 = imgPt(m, B.i, B.j);
+    const ds = [s2[0] - s1[0], s2[1] - s1[1]], dt = [B.t[0] - A.t[0], B.t[1] - A.t[1]], d = ds[0] * ds[0] + ds[1] * ds[1];
+    if (d > 0) {
+      const kr = (dt[0] * ds[0] + dt[1] * ds[1]) / d, ki = (dt[1] * ds[0] - dt[0] * ds[1]) / d, rot = u => [u[0] * kr - u[1] * ki, u[0] * ki + u[1] * kr];
+      const cc = rot([m.c[0] - s1[0], m.c[1] - s1[1]]);
+      m.c = [A.t[0] + cc[0], A.t[1] + cc[1]]; m.ux = rot(m.ux); m.uy = rot(m.uy);
+    }
+    cal = null; temp.clearLayers(); for (const k in handles) handles[k].addTo(map); placeHandles(); drawImages(); editHint();
+    toast("Image calée : ajustez si besoin, puis « Terminé »");
+    return;
+  }
+  editHint();
+});
+function openImage(id) {
+  const m = S.images.find(x => x.id === id); if (!m) return;
+  setMode(null);
+  sheet.innerHTML = `<h2>${esc(m.name || 'Relevé en image')}</h2>
+  <label class="f">Nom<input id="fName" value="${esc(m.name)}"></label>
+  <label class="f">Transparence<input type="range" id="fOp" min="0.15" max="1" step="0.05" value="${m.opacity ?? 0.75}"></label>
+  <label class="f">Partage</label>${seg('priv', [['partage', 'Partagé avec l\'équipe'], ['prive', 'Privé (ce téléphone)']], m.privacy || 'partage')}
+  <div class="row" style="margin-top:14px"><button class="btn pri" id="sOk">Enregistrer</button><button class="btn" id="sAdj">Ajuster la position</button><button class="btn" id="sX">Fermer</button>${delBtn(id)}</div>`;
+  sheet.classList.add('open');
+  const c = toLL(m.c); if (!map.getBounds().contains(c)) map.setView(c, Math.max(map.getZoom(), 18));
+  $('fOp').oninput = () => { if (imgEls[id]) imgEls[id].style.opacity = $('fOp').value; };
+  $('sOk').onclick = () => { m.name = val('fName').trim(); m.opacity = +$('fOp').value; m.privacy = segVal('priv') || 'partage'; touch(m, 'image'); save(); closeSheet(); drawImages(); toast('Enregistré'); };
+  $('sAdj').onclick = () => { closeSheet(); startEdit(m, null, false); };
+  $('sX').onclick = () => { closeSheet(); drawImages(); };
+  readOnly(m);
+  if (!mine(m)) $('sAdj')?.remove();
+  wireDel(async () => { S.images = S.images.filter(x => x.id !== id); await idb.del(id); tomb(id, 'image'); save(); closeSheet(); drawImages(); toast('Image supprimée'); });
+}
+async function applyImage(r) {
+  const i = S.images.findIndex(x => x.id === r.id), loc = S.images[i];
+  if (loc && (loc.maj || 0) >= r.maj) return false;
+  if (editing && editing.id === r.id) return false;
+  if (r.supprime) { if (i >= 0) { S.images.splice(i, 1); await idb.del(r.id); if (imgEls[r.id]) { imgEls[r.id].remove(); delete imgEls[r.id]; } return true; } return false; }
+  const d = r.data || {};
+  if (typeof d.src !== 'string' || !/^data:image\/(webp|png|jpeg);base64,/.test(d.src)) return false;
+  if (!(d.w > 0 && d.h > 0) || !Array.isArray(d.c) || !Array.isArray(d.ux) || !Array.isArray(d.uy)) return false;
+  await idb.set(r.id, d.src);
+  const m = {id:r.id, name:String(d.name || ''), w:+d.w, h:+d.h, c:d.c.map(Number), ux:d.ux.map(Number), uy:d.uy.map(Number), opacity:+d.opacity || 0.75, privacy:'partage', auteur:r.auteur, maj:r.maj};
+  if (i >= 0) S.images[i] = m; else S.images.push(m);
+  if (imgEls[r.id]) { imgEls[r.id].remove(); delete imgEls[r.id]; }
+  return true;
+}
+
 /* ---------- synchronisation en ligne ---------- */
 function setDot(s) { syncState = s; $('sd').className = 'sd ' + s; }
 function syncSoon(ms) { if (!ONLINE || !S.code) return; clearTimeout(syncTimer); syncTimer = setTimeout(sync, ms ?? 1500); if (Object.keys(S.dirty).length) setDot('wait'); }
@@ -1209,7 +1444,13 @@ async function rpc(fn, body) {
   if (!r.ok) { const t = await r.text(); const e = new Error(/code incorrect/.test(t) ? 'code' : 'http ' + r.status); throw e; }
   return r.json();
 }
-function rowFor(id, kind) {
+async function rowFor(id, kind) {
+  if (kind === 'image') {
+    const m = S.images.find(x => x.id === id); if (!m) return null;
+    if (m.privacy === 'prive') return {id, objet:'image', supprime:true, maj:m.maj || Date.now()};
+    const src = await idb.get(id); if (!src) return null;
+    return {id, objet:'image', data:Object.assign({}, m, {src}), auteur:m.auteur || '', maj:m.maj || 0};
+  }
   if (kind.startsWith('del:')) return {id, objet:kind.slice(4), supprime:true, maj:Date.now()};
   if (kind === 'lieu') {
     const p = S.places.find(x => x.id === id); if (!p) return null;
@@ -1223,6 +1464,7 @@ function rowFor(id, kind) {
   return {id, objet:'phenomene', data:d, auteur:it.auteur || '', maj:it.maj || 0};
 }
 function applyRow(r) {
+  if (r.objet === 'image') return applyImage(r);
   const coll = r.objet === 'lieu' ? S.places : S.items, i = coll.findIndex(x => x.id === r.id), loc = coll[i];
   if (loc && (loc.maj || 0) >= r.maj) return false;
   if (loc && S.dirty[r.id] && (loc.maj || 0) >= r.maj) return false;
@@ -1238,16 +1480,23 @@ async function sync() {
   if (!navigator.onLine) { setDot(Object.keys(S.dirty).length ? 'wait' : ''); return; }
   syncing = true; let changed = false;
   try {
-    const ids = Object.keys(S.dirty);
-    for (let k = 0; k < ids.length; k += 400) {
-      const part = ids.slice(k, k + 400), rows = part.map(id => rowFor(id, S.dirty[id])).filter(Boolean);
-      if (rows.length) await rpc('geobio_ecrire', {p_code:S.code, p_rows:rows});
-      part.forEach(id => delete S.dirty[id]);
+    if (dbVersion < 2) { try { dbVersion = await rpc('geobio_version', {}); } catch (e) { if (e.message === 'http 404') dbVersion = 1; else throw e; } }
+    let ids = Object.keys(S.dirty);
+    if (dbVersion < 2) ids = ids.filter(id => !/image$/.test(S.dirty[id]));
+    let batch = [], size = 0;
+    const flush = async () => { if (batch.length) await rpc('geobio_ecrire', {p_code:S.code, p_rows:batch.map(b => b.row)}); batch.forEach(b => { if (S.dirty[b.id] === b.kind) delete S.dirty[b.id]; }); batch = []; size = 0; };
+    for (const id of ids) {
+      const kind = S.dirty[id], row = await rowFor(id, kind);
+      if (!row) { delete S.dirty[id]; continue; }
+      const len = row.data && row.data.src ? row.data.src.length : 2000;
+      if (batch.length && (size + len > 1200000 || batch.length >= 300)) await flush();
+      batch.push({id, kind, row}); size += len;
     }
-    for (let n = 0; n < 50; n++) {
+    await flush();
+    for (let n = 0; n < 200; n++) {
       const rows = await rpc('geobio_lire', {p_code:S.code, p_depuis:S.since});
-      for (const r of rows) { if (applyRow(r)) changed = true; S.since = r.recu; }
-      if (rows.length < 2000) break;
+      for (const r of rows) { if (await applyRow(r)) changed = true; S.since = r.recu; }
+      if (rows.length < 300) break;
     }
     syncErr = ''; lastOk = Date.now(); setDot(Object.keys(S.dirty).length ? 'wait' : 'ok');
   } catch (e) {
@@ -1255,7 +1504,7 @@ async function sync() {
   } finally {
     syncing = false;
     if (canStore) try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
-    if (changed && !sheet.classList.contains('open')) draw();
+    if (changed) { drawImages(); if (!sheet.classList.contains('open')) draw(); else needDraw = true; }
     if (sheet.dataset.panel === 'data' && sheet.classList.contains('open')) { const sp = $('syncBox'); if (sp) { sp.outerHTML = syncPanel(); wireSyncPanel(); } }
   }
 }
@@ -1264,7 +1513,7 @@ function syncPanel() {
   if (!S.code) return `<div id="syncBox"><p class="note">Entrez le code d'équipe reçu pour voir et partager les relevés de toute l'équipe.</p><label class="f">Code d'équipe<input id="fCode" autocomplete="off" autocapitalize="off"></label><div class="row" style="margin-top:8px"><button class="btn pri" id="xJoin">Rejoindre l'équipe</button></div></div>`;
   const t = lastOk ? new Date(lastOk).toLocaleTimeString('fr-CH', {hour:'2-digit', minute:'2-digit'}) : '';
   const wait = Object.keys(S.dirty).length;
-  return `<div id="syncBox"><p class="note">${syncErr ? '<b style="color:var(--bad)">' + esc(syncErr) + '</b>. ' : ''}${t ? 'Dernière synchronisation à ' + t + '. ' : ''}${wait ? wait + ' relevé(s) en attente d\'envoi. ' : 'Tout est à jour. '}Vos relevés s'ajoutent automatiquement à ceux de l'équipe ; les lieux privés restent sur votre téléphone.</p><div class="row"><button class="btn" id="xSync">Synchroniser maintenant</button><button class="btn" id="xLeave">Changer de code</button></div></div>`;
+  return `<div id="syncBox"><p class="note">${syncErr ? '<b style="color:var(--bad)">' + esc(syncErr) + '</b>. ' : ''}${t ? 'Dernière synchronisation à ' + t + '. ' : ''}${wait ? wait + ' relevé(s) en attente d\'envoi. ' : 'Tout est à jour. '}${dbVersion === 1 ? '<b style="color:var(--bad)">Les images ne peuvent pas encore être partagées : la mise à jour de la base Supabase n\'a pas été installée.</b> ' : ''}Vos relevés s'ajoutent automatiquement à ceux de l'équipe ; les lieux privés restent sur votre téléphone.</p><div class="row"><button class="btn" id="xSync">Synchroniser maintenant</button><button class="btn" id="xLeave">Changer de code</button></div></div>`;
 }
 function wireSyncPanel() {
   const j = $('xJoin'); if (j) j.onclick = () => join($('fCode').value.trim());
@@ -1277,6 +1526,7 @@ async function join(code) {
   S.code = code; S.since = '1970-01-01T00:00:00Z';
   for (const p of S.places) if (mine(p)) S.dirty[p.id] = 'lieu';
   for (const i of S.items) S.dirty[i.id] = 'phenomene';
+  for (const m of S.images) if (mine(m)) S.dirty[m.id] = 'image';
   toast('Connexion…'); await sync();
   if (syncErr) { if (syncErr.startsWith('Code')) { S.code = ''; save(); } toast(syncErr); }
   else toast("Bienvenue dans l'équipe");
@@ -1291,6 +1541,7 @@ if (ONLINE) {
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
 draw();
+drawImages();
 }
 </script>
 </body>
