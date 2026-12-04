@@ -908,15 +908,21 @@ const save = () => { if (typeof syncSoon === 'function') syncSoon(); if (!canSto
 
 /* ---------- carte et fonds ---------- */
 const CH = L.latLngBounds([45.7, 5.8], [47.9, 10.6]);
+const WORLD = {
+  osm:() => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxNativeZoom:19,maxZoom:22,attribution:'© contributeurs <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}),
+  ortho:() => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:22,attribution:'Imagerie © Esri, Maxar, Earthstar Geographics'})
+};
+// fonds suisses : le fond mondial reste dessous, la carte n'est jamais vide hors de Suisse
+const withWorld = (k, ch) => L.layerGroup([WORLD[k](), ch]);
 const BASES = {
   osm:{n:'Plan', l:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxNativeZoom:19,maxZoom:22,attribution:'© contributeurs <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'})},
   ortho:{n:'Photo', l:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:22,attribution:'Imagerie © Esri, Maxar, Earthstar Geographics'})},
-  swissimg:{n:'Photo CH', l:L.tileLayer('https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg',{maxNativeZoom:20,maxZoom:22,bounds:CH,attribution:'© <a href="https://www.swisstopo.admin.ch">swisstopo</a> SWISSIMAGE'})},
-  swissmap:{n:'Carte CH', l:L.tileLayer('https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg',{maxNativeZoom:18,maxZoom:22,bounds:CH,attribution:'© <a href="https://www.swisstopo.admin.ch">swisstopo</a> Carte nationale'})}
+  swissimg:{n:'Photo CH', l:withWorld('ortho', L.tileLayer('https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg',{maxNativeZoom:20,maxZoom:22,bounds:CH,attribution:'© <a href="https://www.swisstopo.admin.ch">swisstopo</a> SWISSIMAGE'}))},
+  swissmap:{n:'Carte CH', l:withWorld('osm', L.tileLayer('https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg',{maxNativeZoom:18,maxZoom:22,bounds:CH,attribution:'© <a href="https://www.swisstopo.admin.ch">swisstopo</a> Carte nationale'}))}
 };
-const BASE_DESC = {osm:'OpenStreetMap, monde entier', ortho:'Orthophoto, monde entier (Esri)', swissimg:'Orthophoto swisstopo, Suisse seulement, plus détaillée', swissmap:'Carte nationale swisstopo, Suisse seulement'};
+const BASE_DESC = {osm:'OpenStreetMap, monde entier', ortho:'Orthophoto, monde entier (Esri)', swissimg:'Orthophoto swisstopo, plus détaillée en Suisse (fond mondial ailleurs)', swissmap:'Carte nationale swisstopo en Suisse (fond mondial ailleurs)'};
 if (!BASES[S.base]) S.base = 'osm';
-const map = L.map('map', {zoomControl:false, maxZoom:22, tap:true}).setView(S.view ? [S.view[0], S.view[1]] : [46.8, 8.2], S.view ? S.view[2] : 8);
+const map = L.map('map', {zoomControl:false, maxZoom:22, tap:true}).setView(S.view ? [S.view[0], S.view[1]] : [30, 10], S.view ? S.view[2] : 3);
 L.control.scale({imperial:false, position:'bottomleft'}).addTo(map);
 map.attributionControl.setPrefix(false);
 const setBase = k => { Object.values(BASES).forEach(b => map.removeLayer(b.l)); BASES[k].l.addTo(map); S.base = k; $('baseName').textContent = BASES[k].n; save(); };
@@ -1192,7 +1198,7 @@ function renderVotes(it) {
 $('bBase').onclick = () => {
   if (!mode && !tipWork) setMode(null); // un dessin en cours reste actif
   sheet.innerHTML = `<h2>Fond de carte</h2><div class="list">${Object.entries(BASES).map(([k, b]) => `<button data-b="${k}"><span class="sw" style="background:${k === S.base ? 'var(--acc)' : 'var(--line)'}"></span><span>${b.n}<small>${BASE_DESC[k]}</small></span></button>`).join('')}</div>
-  <p class="note">Les fonds « CH » couvrent uniquement la Suisse. Hors connexion, seules les zones déjà affichées restent visibles.</p><div class="row"><button class="btn" id="sX">Fermer</button></div>`;
+  <p class="note">Tous les fonds couvrent le monde entier ; les fonds « CH » sont plus détaillés en Suisse. Hors connexion, seules les zones déjà affichées restent visibles.</p><div class="row"><button class="btn" id="sX">Fermer</button></div>`;
   sheet.classList.add('open');
   sheet.querySelectorAll('[data-b]').forEach(b => b.onclick = () => { setBase(b.dataset.b); closeSheet(); });
   $('sX').onclick = closeSheet;
@@ -1731,7 +1737,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796403201';
+const BUILD = '1796403382';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 async function checkUpdate() {
