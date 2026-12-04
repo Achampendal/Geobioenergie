@@ -1295,7 +1295,45 @@ async function openAdmin() {
 
 /* ---------- données : liste, filtres, export ---------- */
 function centroid(it) { const c = it.coords; return [c.reduce((a, p) => a + p[0], 0) / c.length, c.reduce((a, p) => a + p[1], 0) / c.length]; }
-const FOLD = {img:false, list:false, show:false};
+const FOLD = {img:false, list:true, show:false, all:false};
+function plistHtml() {
+  const itemBtn = i => `<button data-go="${esc(i.id)}"><span class="sw" style="background:${esc(i.color)}"></span><span>${esc(i.name || CATS[i.cat].n)}<small>${esc(CATS[i.cat].n)}${isNet(i) ? (i.polarity === 'neg' ? ' négatif' : ' positif') : ''}${i.vib ? ' · ' + esc(vibName(i.vib)) : ''}${i.geom === 'cercle' && i.arms ? ' · ' + i.arms + ' bras' : ''}${i.auteur ? ' · ' + esc(i.auteur) : ''}</small></span></button>`;
+  const imgBtn = m => `<button data-img="${esc(m.id)}"><span class="sw" style="background:#9fe3ff"></span><span>${esc(m.name || 'Relevé en image')}<small>Relevé en image${m.privacy === 'prive' ? ' · privé' : ''}${m.auteur ? ' · ' + esc(m.auteur) : ''}</small></span></button>`;
+  const known = new Set(S.places.map(p => p.id));
+  const grp = (key, title, sub, inner, n) => `<details class="pgrp" data-fold="${key}" ${FOLD[key] ? 'open' : ''}><summary><span>${title}<small>${sub}</small></span><b>${n}</b></summary><div class="list">${inner || '<p class="note">Aucun phénomène rattaché.</p>'}</div></details>`;
+  const b = map.getBounds(), all = !!FOLD.all;
+  const vis = c => all || b.contains(c);
+  const itVis = i => all || (i.coords || []).some(c => b.contains(c));
+  const imVis = m => all || b.contains(toLL(m.c));
+  const list = S.places.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(p => {
+    const its = S.items.filter(i => i.placeId === p.id), ims = S.images.filter(m => m.placeId === p.id);
+    if (!vis([p.lat, p.lng]) && !its.some(itVis) && !ims.some(imVis)) return '';
+    return grp('p_' + p.id, esc(p.name || 'Lieu sans nom'), esc(p.type || '') + (p.auteur ? ' · ' + esc(p.auteur) : ''),
+      `<button data-go="${esc(p.id)}"><span class="sw" style="background:var(--acc)"></span><span>Fiche du lieu<small>Voir sur la carte et modifier</small></span></button>` + its.map(itemBtn).join('') + ims.map(imgBtn).join(''), its.length + ims.length);
+  }).join('') + (() => {
+    const its = S.items.filter(i => !known.has(i.placeId) && itVis(i)), ims = S.images.filter(m => !known.has(m.placeId) && imVis(m));
+    return its.length + ims.length ? grp('sans', 'Sans lieu', 'Phénomènes rattachés à aucun lieu', its.map(itemBtn).join('') + ims.map(imgBtn).join(''), its.length + ims.length) : '';
+  })();
+  const tog = `<div class="seg" id="plMode" style="margin:6px 0 4px"><button type="button" data-pl="vue" class="${FOLD.all ? '' : 'on'}">Zone affichée</button><button type="button" data-pl="all" class="${FOLD.all ? 'on' : ''}">Toute la carte</button></div>`;
+  const empty = S.places.length + S.items.length + S.images.length === 0 ? '<p class="note">Aucun relevé pour l\'instant. Choisissez un outil en bas de l\'écran puis touchez la carte.</p>'
+    : '<p class="note">Rien dans la zone affichée. Déplacez ou dézoomez la carte, ou touchez « Toute la carte ».</p>';
+  return tog + (FOLD.all ? '' : '<p class="note">Seuls les lieux et phénomènes visibles sur la carte sont listés ; la liste suit vos déplacements.</p>') + `<div class="list">${list || empty}</div>`;
+}
+function renderPlist() {
+  const box = $('plist'); if (!box) return;
+  box.innerHTML = plistHtml();
+  box.querySelectorAll('details[data-fold]').forEach(d => d.ontoggle = () => { FOLD[d.dataset.fold] = d.open; });
+  box.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => { FOLD.all = b.dataset.pl === 'all'; renderPlist(); });
+  box.querySelectorAll('[data-img]').forEach(b => b.onclick = () => { closeSheet(); openImage(b.dataset.img); });
+  box.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
+    const id = b.dataset.go, p = S.places.find(x => x.id === id), it = S.items.find(x => x.id === id);
+    closeSheet();
+    if (p) { map.setView([p.lat, p.lng], Math.max(map.getZoom(), 19)); openPlace(id); }
+    else if (it) { if (layers[id]?.getBounds) map.fitBounds(layers[id].getBounds(), {maxZoom:21, padding:[40, 40]}); else map.setView(centroid(it), Math.max(map.getZoom(), 19)); openItem(id); }
+  });
+}
+map.on('moveend', () => { if (sheet.dataset.panel === 'data' && !FOLD.all) renderPlist(); });
+
 $('bData').onclick = () => {
   setMode(null);
   const cnt = k => S.items.filter(i => i.cat === k).length;
@@ -1303,22 +1341,9 @@ $('bData').onclick = () => {
     + Object.entries(CATS).map(([k, c]) => `<label class="chk"><input type="checkbox" data-h="${k}" ${S.hide[k] ? '' : 'checked'}><span class="sw" style="background:${c.c}"></span>${c.n} (${cnt(k)})</label>`).join('');
   const authors = [...new Set(S.items.concat(S.places).map(x => x.auteur || ''))].sort();
   const afilt = authors.length > 1 ? authors.map(a => `<label class="chk"><input type="checkbox" data-h="a_${esc(a)}" ${S.hide['a_' + a] ? '' : 'checked'}>${esc(a || 'Sans nom')}</label>`).join('') : '';
-  const itemBtn = i => `<button data-go="${esc(i.id)}"><span class="sw" style="background:${esc(i.color)}"></span><span>${esc(i.name || CATS[i.cat].n)}<small>${esc(CATS[i.cat].n)}${isNet(i) ? (i.polarity === 'neg' ? ' négatif' : ' positif') : ''}${i.vib ? ' · ' + esc(vibName(i.vib)) : ''}${i.geom === 'cercle' && i.arms ? ' · ' + i.arms + ' bras' : ''}${i.auteur ? ' · ' + esc(i.auteur) : ''}</small></span></button>`;
-  const imgBtn = m => `<button data-img="${esc(m.id)}"><span class="sw" style="background:#9fe3ff"></span><span>${esc(m.name || 'Relevé en image')}<small>Relevé en image${m.privacy === 'prive' ? ' · privé' : ''}${m.auteur ? ' · ' + esc(m.auteur) : ''}</small></span></button>`;
-  const known = new Set(S.places.map(p => p.id));
-  const grp = (key, title, sub, inner, n) => `<details class="pgrp" data-fold="${key}" ${FOLD[key] ? 'open' : ''}><summary><span>${title}<small>${sub}</small></span><b>${n}</b></summary><div class="list">${inner || '<p class="note">Aucun phénomène rattaché.</p>'}</div></details>`;
-  const list = S.places.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(p => {
-    const its = S.items.filter(i => i.placeId === p.id), ims = S.images.filter(m => m.placeId === p.id);
-    return grp('p_' + p.id, esc(p.name || 'Lieu sans nom'), esc(p.type || '') + (p.auteur ? ' · ' + esc(p.auteur) : ''),
-      `<button data-go="${esc(p.id)}"><span class="sw" style="background:var(--acc)"></span><span>Fiche du lieu<small>Voir sur la carte et modifier</small></span></button>` + its.map(itemBtn).join('') + ims.map(imgBtn).join(''), its.length + ims.length);
-  }).join('') + (() => {
-    const its = S.items.filter(i => !known.has(i.placeId)), ims = S.images.filter(m => !known.has(m.placeId));
-    return its.length + ims.length ? grp('sans', 'Sans lieu', 'Phénomènes rattachés à aucun lieu', its.map(itemBtn).join('') + ims.map(imgBtn).join(''), its.length + ims.length) : '';
-  })();
-  const nList = S.places.length + S.items.length + S.images.length;
   sheet.innerHTML = `<button class="xtop" id="sX2" aria-label="Fermer">×</button><h2>Mes relevés</h2>
   <label class="f">Votre nom (inscrit sur chacun de vos relevés)<input id="fMe" value="${esc(S.me)}" placeholder="Ex. Al"></label>
-  <details class="fold" data-fold="list" ${FOLD.list ? 'open' : ''}><summary>Mes relevés par lieu (${nList})</summary><div class="list">${list || '<p class="note">Aucun relevé pour l\'instant. Choisissez un outil en bas de l\'écran puis touchez la carte.</p>'}</div></details>
+  <details class="fold" data-fold="list" ${FOLD.list ? 'open' : ''}><summary>Mes relevés par lieu</summary><div id="plist"></div></details>
   <details class="fold" data-fold="show" ${FOLD.show ? 'open' : ''}><summary>Afficher sur la carte</summary><div class="grid2">${filt}</div>${afilt ? `<h3>Opérateurs</h3><div class="grid2">${afilt}</div>` : ''}</details>
   <h3>Partage en ligne</h3>
   ${syncPanel()}
@@ -1334,18 +1359,12 @@ $('bData').onclick = () => {
   $('xAdm').onclick = openAdmin;
   $('sX2').onclick = closeSheet;
   sheet.querySelectorAll('details[data-fold]').forEach(d => d.ontoggle = () => { FOLD[d.dataset.fold] = d.open; });
+  renderPlist();
   $('fMe').onchange = () => { S.me = $('fMe').value.trim(); for (const x of S.items) if (!x.auteur) { x.auteur = S.me; touch(x, 'phenomene'); } for (const x of S.places) if (!x.auteur) { x.auteur = S.me; touch(x, 'lieu'); } save(); draw(); };
   wireSyncPanel();
   $('xShare').onclick = () => shareGeo($('anon').checked);
   $('xImp2').onclick = () => $('fileIn').click();
   sheet.querySelectorAll('[data-h]').forEach(c => c.onchange = () => { S.hide[c.dataset.h] = !c.checked; save(); draw(); drawImages(); });
-  sheet.querySelectorAll('[data-img]').forEach(b => b.onclick = () => { closeSheet(); openImage(b.dataset.img); });
-  sheet.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
-    const id = b.dataset.go, p = S.places.find(x => x.id === id), it = S.items.find(x => x.id === id);
-    closeSheet();
-    if (p) { map.setView([p.lat, p.lng], Math.max(map.getZoom(), 19)); openPlace(id); }
-    else if (it) { if (layers[id]?.getBounds) map.fitBounds(layers[id].getBounds(), {maxZoom:21, padding:[40, 40]}); else map.setView(centroid(it), Math.max(map.getZoom(), 19)); openItem(id); }
-  });
   $('xGeo').onclick = () => exportGeo($('anon').checked);
   $('xCsv').onclick = () => exportCsv($('anon').checked);
   $('xImp').onclick = () => $('fileIn').click();
@@ -1809,7 +1828,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796413841';
+const BUILD = '1796414270';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 async function checkUpdate() {
