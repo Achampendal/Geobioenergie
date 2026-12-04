@@ -744,6 +744,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .jbar span{flex:1}.jbar.err{background:#3a1d18;border-color:var(--bad)}
 .vgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:6px}
 .vgrid button{height:44px;border-radius:10px;border:2px solid var(--line);font-size:11px;color:#111;padding:0;display:flex;align-items:flex-end;justify-content:center;padding-bottom:2px}
+.pgrp{border-bottom:1px solid var(--line)}.pgrp>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:10px 0}.pgrp>summary::-webkit-details-marker{display:none}.pgrp>summary::before{content:'▸';width:1em}.pgrp[open]>summary::before{content:'▾'}.pgrp>summary>span{flex:1;display:flex;flex-direction:column;font-weight:600}.pgrp>summary small{font-weight:400;color:var(--mute);font-size:13px}.pgrp>summary b{min-width:2em;text-align:center;border-radius:10px;background:var(--line);padding:2px 6px;font-size:13px}.pgrp .list{padding-left:14px}
 .kpis{clear:both;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}.kpis div{border:1px solid var(--line);border-radius:12px;padding:10px}.kpis b{display:block;font-size:24px}.kpis span{font-size:13px;color:var(--mute)}
 .vgrid.vib{grid-template-columns:repeat(4,minmax(0,1fr))}
 .vgrid.vib button{font-size:12px;font-weight:600;text-shadow:0 0 3px rgba(255,255,255,.7)}
@@ -1069,6 +1070,11 @@ function seg(name, opts, val) { return `<div class="seg" data-seg="${name}">${op
 sheet.addEventListener('click', e => { const b = e.target.closest('.seg button'); if (!b) return; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
 const segVal = n => sheet.querySelector(`[data-seg="${n}"] .on`)?.dataset.v;
 const val = id => sheet.querySelector('#' + id)?.value ?? '';
+function placeSelect(cur, ll) {
+  const ps = S.places.map(p => [p, ll ? map.distance(ll, [p.lat, p.lng]) : 0]).sort((a, b) => ll ? a[1] - b[1] : (a[0].name || '').localeCompare(b[0].name || ''));
+  const dist = d => d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(d < 10000 ? 1 : 0).replace('.', ',') + ' km';
+  return `<label class="f">Lieu<select id="fPlace"><option value="">Aucun lieu</option>${ps.map(([p, d]) => `<option value="${esc(p.id)}" ${p.id === cur ? 'selected' : ''}>${esc(p.name || 'Lieu sans nom')}${ll ? ' (' + dist(d) + ')' : ''}</option>`).join('')}</select></label>`;
+}
 const nearestPlace = ll => { let best = null, bd = 500; for (const p of S.places) { const d = map.distance(ll, [p.lat, p.lng]); if (d < bd) { bd = d; best = p.id; } } return best; };
 function dateLine(o) { return `<label class="f">Date du relevé<input id="fDate" type="date" value="${esc(o.date || today())}"></label>`; }
 function delBtn(id) { return id ? `<button class="btn del" id="sDel">Supprimer</button>` : ''; }
@@ -1098,18 +1104,21 @@ function openPlace(id, coords) {
   };
   $('sX').onclick = closeSheet;
   readOnly(p);
-  wireDel(() => { S.places = S.places.filter(x => x.id !== id); tomb(id, 'lieu'); S.items.forEach(i => { if (i.placeId === id) { i.placeId = ''; if (mine(i)) touch(i, 'phenomene'); } }); save(); closeSheet(); draw(); toast('Lieu supprimé'); });
+  wireDel(() => { S.places = S.places.filter(x => x.id !== id); tomb(id, 'lieu'); S.items.forEach(i => { if (i.placeId === id) { i.placeId = ''; if (mine(i)) touch(i, 'phenomene'); } }); S.images.forEach(m => { if (m.placeId === id) { m.placeId = ''; if (mine(m)) touch(m, 'image'); } }); save(); closeSheet(); draw(); toast('Lieu supprimé'); });
 }
 
 function newItem(geom, coords) {
   const cat = DEF_CAT[geom];
-  const it = {geom, coords, cat, color:CATS[cat].c, polarity:CATS[cat].net ? 'pos' : '', auteur:S.me, width:0, radius:geom === 'cercle' ? 1 : 0, arms:0};
+  const c0 = coords.reduce((a, q) => [a[0] + q[0] / coords.length, a[1] + q[1] / coords.length], [0, 0]);
+  const pid = nearestPlace(c0) || (S.places.some(p => p.id === S.lastPlace) ? S.lastPlace : '');
+  const it = {placeId:pid, geom, coords, cat, color:CATS[cat].c, polarity:CATS[cat].net ? 'pos' : '', auteur:S.me, width:0, radius:geom === 'cercle' ? 1 : 0, arms:0};
   pending = it; openItem(null);
 }
 let tipWork = null;
 function readForm(it) {
   Object.assign(it, {cat:val('fCat'), name:val('fName').trim(), color:val('fCol'), notes:val('fNotes').trim(), date:val('fDate')});
   if (!VRANGE[it.cat]) it.vib = '';
+  if ($('fPlace')) { it.placeId = val('fPlace'); if (it.placeId) S.lastPlace = it.placeId; }
   it.polarity = isNet(it) ? (segVal('pol') || it.polarity || 'pos') : ''; fixColor(it);
   if (it.geom === 'ligne') it.width = Math.max(0, parseFloat(val('fW')) || 0);
   if (it.geom === 'zone') { it.fill = val('fFill') || it.color; it.fillOp = Math.round(100 - (+val('fTr') || 0)) / 100; }
@@ -1131,6 +1140,7 @@ function openItem(id, work) {
   const vnote = it.geom === 'vortex' ? '<p class="note">Spirale à 3 spires de 2,40 m, 6,40 m et 13 m de rayon, à l\'échelle réelle.</p>' : '';
   const geomN = {point:'Point', ligne:'Ligne', cercle:'Cheminée', zone:'Zone', vortex:'Vortex'}[it.geom];
   sheet.innerHTML = `<h2>${id ? esc(it.name || CATS[it.cat].n) : 'Nouveau phénomène'} <small style="color:var(--mute);font-size:14px;font-weight:400">${geomN}</small></h2>
+  ${placeSelect(it.placeId, centroid(it))}
   <label class="f">Catégorie<select id="fCat">${cats}</select></label>
   <label class="f">Nom (facultatif)<input id="fName" value="${esc(it.name)}"></label>
   <div class="cols"><label class="f" id="colBox">${it.geom === 'zone' ? 'Couleur du pourtour' : 'Couleur'}<input id="fCol" type="color" value="${esc(it.color)}"></label>${size || '<span></span>'}</div>
@@ -1293,13 +1303,22 @@ $('bData').onclick = () => {
     + Object.entries(CATS).map(([k, c]) => `<label class="chk"><input type="checkbox" data-h="${k}" ${S.hide[k] ? '' : 'checked'}><span class="sw" style="background:${c.c}"></span>${c.n} (${cnt(k)})</label>`).join('');
   const authors = [...new Set(S.items.concat(S.places).map(x => x.auteur || ''))].sort();
   const afilt = authors.length > 1 ? authors.map(a => `<label class="chk"><input type="checkbox" data-h="a_${esc(a)}" ${S.hide['a_' + a] ? '' : 'checked'}>${esc(a || 'Sans nom')}</label>`).join('') : '';
-  const list = S.places.map(p => `<button data-go="${esc(p.id)}"><span class="sw" style="background:var(--acc)"></span><span>${esc(p.name)}<small>${esc(p.type)}</small></span></button>`).join('')
-    + S.items.map(i => `<button data-go="${esc(i.id)}"><span class="sw" style="background:${esc(i.color)}"></span><span>${esc(i.name || CATS[i.cat].n)}<small>${esc(CATS[i.cat].n)}${isNet(i) ? (i.polarity === 'neg' ? ' négatif' : ' positif') : ''}${i.vib ? ' · ' + esc(vibName(i.vib)) : ''}${i.geom === 'cercle' && i.arms ? ' · ' + i.arms + ' bras' : ''}${i.auteur ? ' · ' + esc(i.auteur) : ''}</small></span></button>`).join('');
-  const nList = S.places.length + S.items.length;
+  const itemBtn = i => `<button data-go="${esc(i.id)}"><span class="sw" style="background:${esc(i.color)}"></span><span>${esc(i.name || CATS[i.cat].n)}<small>${esc(CATS[i.cat].n)}${isNet(i) ? (i.polarity === 'neg' ? ' négatif' : ' positif') : ''}${i.vib ? ' · ' + esc(vibName(i.vib)) : ''}${i.geom === 'cercle' && i.arms ? ' · ' + i.arms + ' bras' : ''}${i.auteur ? ' · ' + esc(i.auteur) : ''}</small></span></button>`;
+  const imgBtn = m => `<button data-img="${esc(m.id)}"><span class="sw" style="background:#9fe3ff"></span><span>${esc(m.name || 'Relevé en image')}<small>Relevé en image${m.privacy === 'prive' ? ' · privé' : ''}${m.auteur ? ' · ' + esc(m.auteur) : ''}</small></span></button>`;
+  const known = new Set(S.places.map(p => p.id));
+  const grp = (key, title, sub, inner, n) => `<details class="pgrp" data-fold="${key}" ${FOLD[key] ? 'open' : ''}><summary><span>${title}<small>${sub}</small></span><b>${n}</b></summary><div class="list">${inner || '<p class="note">Aucun phénomène rattaché.</p>'}</div></details>`;
+  const list = S.places.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(p => {
+    const its = S.items.filter(i => i.placeId === p.id), ims = S.images.filter(m => m.placeId === p.id);
+    return grp('p_' + p.id, esc(p.name || 'Lieu sans nom'), esc(p.type || '') + (p.auteur ? ' · ' + esc(p.auteur) : ''),
+      `<button data-go="${esc(p.id)}"><span class="sw" style="background:var(--acc)"></span><span>Fiche du lieu<small>Voir sur la carte et modifier</small></span></button>` + its.map(itemBtn).join('') + ims.map(imgBtn).join(''), its.length + ims.length);
+  }).join('') + (() => {
+    const its = S.items.filter(i => !known.has(i.placeId)), ims = S.images.filter(m => !known.has(m.placeId));
+    return its.length + ims.length ? grp('sans', 'Sans lieu', 'Phénomènes rattachés à aucun lieu', its.map(itemBtn).join('') + ims.map(imgBtn).join(''), its.length + ims.length) : '';
+  })();
+  const nList = S.places.length + S.items.length + S.images.length;
   sheet.innerHTML = `<button class="xtop" id="sX2" aria-label="Fermer">×</button><h2>Mes relevés</h2>
   <label class="f">Votre nom (inscrit sur chacun de vos relevés)<input id="fMe" value="${esc(S.me)}" placeholder="Ex. Al"></label>
-  ${S.images.length ? `<details class="fold" data-fold="img" ${FOLD.img ? 'open' : ''}><summary>Relevés en image (${S.images.length})</summary><div class="list">${S.images.map(m => `<button data-img="${esc(m.id)}"><span class="sw" style="background:#9fe3ff"></span><span>${esc(m.name || 'Relevé')}<small>${m.privacy === 'prive' ? 'Privé' : 'Partagé'}${m.auteur ? ' · ' + esc(m.auteur) : ''}</small></span></button>`).join('')}</div></details>` : ''}
-  <details class="fold" data-fold="list" ${FOLD.list ? 'open' : ''}><summary>Liste de mes ajouts (${nList})</summary><div class="list">${list || '<p class="note">Aucun relevé pour l\'instant. Choisissez un outil en bas de l\'écran puis touchez la carte.</p>'}</div></details>
+  <details class="fold" data-fold="list" ${FOLD.list ? 'open' : ''}><summary>Mes relevés par lieu (${nList})</summary><div class="list">${list || '<p class="note">Aucun relevé pour l\'instant. Choisissez un outil en bas de l\'écran puis touchez la carte.</p>'}</div></details>
   <details class="fold" data-fold="show" ${FOLD.show ? 'open' : ''}><summary>Afficher sur la carte</summary><div class="grid2">${filt}</div>${afilt ? `<h3>Opérateurs</h3><div class="grid2">${afilt}</div>` : ''}</details>
   <h3>Partage en ligne</h3>
   ${syncPanel()}
@@ -1598,7 +1617,7 @@ $('hintBtns').addEventListener('click', async e => {
   if (a === 'cal') { cal = {step:0, pts:[]}; for (const k in handles) map.removeLayer(handles[k]); editHint(); return; }
   if (a === 'calx') { cal = null; temp.clearLayers(); for (const k in handles) handles[k].addTo(map); placeHandles(); editHint(); return; }
   if (a === 'ok') {
-    if (editIsNew) { await idb.set(m.id, editSrc); S.images.push(m); }
+    if (editIsNew) { if (!m.placeId) { const ll = toLL(m.c); m.placeId = nearestPlace([ll.lat, ll.lng]) || ''; } await idb.set(m.id, editSrc); S.images.push(m); }
     touch(m, 'image'); if (!m.auteur) m.auteur = S.me;
     editBackup = null; editIsNew = false; const id = m.id;
     if (handles) for (const k in handles) map.removeLayer(handles[k]);
@@ -1638,6 +1657,7 @@ function openImage(id) {
   const m = S.images.find(x => x.id === id); if (!m) return;
   setMode(null);
   sheet.innerHTML = `<h2>${esc(m.name || 'Relevé en image')}</h2>
+  ${placeSelect(m.placeId, toLL(m.c))}
   <label class="f">Nom<input id="fName" value="${esc(m.name)}"></label>
   <label class="f">Transparence<input type="range" id="fOp" min="0" max="85" step="5" value="${Math.round(100 - (m.opacity ?? 0.75) * 100)}"></label>
   <label class="f">Partage</label>${seg('priv', [['partage', 'Partagé avec l\'équipe'], ['prive', 'Privé (ce téléphone)']], m.privacy || 'partage')}
@@ -1645,7 +1665,7 @@ function openImage(id) {
   sheet.classList.add('open');
   const c = toLL(m.c); if (!map.getBounds().contains(c)) map.setView(c, Math.max(map.getZoom(), 18));
   $('fOp').oninput = () => { if (imgEls[id]) imgEls[id].style.opacity = (100 - $('fOp').value) / 100; };
-  $('sOk').onclick = () => { m.name = val('fName').trim(); m.opacity = (100 - $('fOp').value) / 100; m.privacy = segVal('priv') || 'partage'; touch(m, 'image'); save(); closeSheet(); drawImages(); toast('Enregistré'); };
+  $('sOk').onclick = () => { m.name = val('fName').trim(); m.opacity = (100 - $('fOp').value) / 100; m.privacy = segVal('priv') || 'partage'; m.placeId = val('fPlace'); touch(m, 'image'); save(); closeSheet(); drawImages(); toast('Enregistré'); };
   $('sAdj').onclick = () => { closeSheet(); startEdit(m, null, false); };
   $('sX').onclick = () => { closeSheet(); drawImages(); };
   readOnly(m);
@@ -1789,7 +1809,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796412988';
+const BUILD = '1796413841';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 async function checkUpdate() {
