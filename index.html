@@ -781,8 +781,8 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
   <button data-t="ligne"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 19 9 9l6 6 6-11"/></svg>Ligne</button>
   <button data-t="cercle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8" stroke-dasharray="3 2"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>Cheminée</button>
   <button data-t="zone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7 11 3l9 6-3 11H6z" fill="currentColor" fill-opacity=".25"/></svg>Zone</button>
-  <button data-t="image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.6" fill="currentColor"/></svg>Image</button>
   <button data-t="vortex"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 12c0-1 1-2 2-1.5s1.5 2.5 0 3.5-4 .5-4.5-1.5S11 8 13.5 8 18 10 17.5 13s-3.5 5.5-6.5 5S5.5 14 6.5 10 12 4.5 15 5"/></svg>Vortex</button>
+  <button data-t="image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.6" fill="currentColor"/></svg>Image</button>
 </nav>
 <p class="credit">Créé par <a href="https://www.geobioenergie.ch" target="_blank" rel="noopener">www.geobioenergie.ch</a> Champendal/Domon</p>
 </div>
@@ -1407,12 +1407,13 @@ function startEdit(m, src, isNew) {
 function editHint() {
   const m = editing, h = $('hint');
   const step = cal ? ['Touchez sur l\'image un repère bien visible (angle de mur, arbre…).', 'Touchez maintenant sur la carte l\'endroit réel de ce repère.', 'Touchez sur l\'image un 2e repère, éloigné du premier.', 'Touchez sur la carte l\'endroit réel de ce 2e repère.'][cal.step] : '';
-  $('hintTxt').innerHTML = cal ? `<b>Calage par 2 points (${Math.floor(cal.step / 2) + 1}/2)</b><br>${step}`
-    : `Rond blanc : déplacer. Rond orange : tourner et agrandir. Carrés bleus : étirer.<br><label style="font-size:14px;color:var(--mute)">Transparence<input type="range" id="eOp" min="0.15" max="1" step="0.05" value="${m.opacity ?? 0.75}"></label>`;
+  const opUi = `<label style="font-size:14px;color:var(--mute)">Transparence<input type="range" id="eOp" min="0" max="85" step="5" value="${Math.round(100 - (m.opacity ?? 0.75) * 100)}"></label>`;
+  $('hintTxt').innerHTML = cal ? `<b>Calage par 2 points (${Math.floor(cal.step / 2) + 1}/2)</b><br>${step}<br>${opUi}`
+    : `Rond blanc : déplacer. Rond orange : tourner et agrandir. Carrés bleus : étirer.<br>${opUi}`;
   $('hintBtns').innerHTML = cal ? `<button class="btn" data-e="calx">Annuler le calage</button>`
     : `<button class="btn" data-e="cal">Caler par 2 points</button><button class="btn pri" data-e="ok">Terminé</button><button class="btn" data-e="quit">Annuler</button>`;
   h.style.display = 'block';
-  const op = $('eOp'); if (op) op.oninput = () => { m.opacity = +op.value; if (imgEls[m.id]) imgEls[m.id].style.opacity = m.opacity; };
+  const op = $('eOp'); if (op) { op.oninput = () => { m.opacity = Math.round(100 - +op.value) / 100; if (imgEls[m.id]) imgEls[m.id].style.opacity = m.opacity; }; L.DomEvent.disableClickPropagation(op.parentNode); }
 }
 function stopEdit(silent) {
   if (!editing) return;
@@ -1473,13 +1474,13 @@ function openImage(id) {
   setMode(null);
   sheet.innerHTML = `<h2>${esc(m.name || 'Relevé en image')}</h2>
   <label class="f">Nom<input id="fName" value="${esc(m.name)}"></label>
-  <label class="f">Transparence<input type="range" id="fOp" min="0.15" max="1" step="0.05" value="${m.opacity ?? 0.75}"></label>
+  <label class="f">Transparence<input type="range" id="fOp" min="0" max="85" step="5" value="${Math.round(100 - (m.opacity ?? 0.75) * 100)}"></label>
   <label class="f">Partage</label>${seg('priv', [['partage', 'Partagé avec l\'équipe'], ['prive', 'Privé (ce téléphone)']], m.privacy || 'partage')}
   <div class="row" style="margin-top:14px"><button class="btn pri" id="sOk">Enregistrer</button><button class="btn" id="sAdj">Ajuster la position</button><button class="btn" id="sX">Fermer</button>${delBtn(id)}</div>`;
   sheet.classList.add('open');
   const c = toLL(m.c); if (!map.getBounds().contains(c)) map.setView(c, Math.max(map.getZoom(), 18));
-  $('fOp').oninput = () => { if (imgEls[id]) imgEls[id].style.opacity = $('fOp').value; };
-  $('sOk').onclick = () => { m.name = val('fName').trim(); m.opacity = +$('fOp').value; m.privacy = segVal('priv') || 'partage'; touch(m, 'image'); save(); closeSheet(); drawImages(); toast('Enregistré'); };
+  $('fOp').oninput = () => { if (imgEls[id]) imgEls[id].style.opacity = (100 - $('fOp').value) / 100; };
+  $('sOk').onclick = () => { m.name = val('fName').trim(); m.opacity = (100 - $('fOp').value) / 100; m.privacy = segVal('priv') || 'partage'; touch(m, 'image'); save(); closeSheet(); drawImages(); toast('Enregistré'); };
   $('sAdj').onclick = () => { closeSheet(); startEdit(m, null, false); };
   $('sX').onclick = () => { closeSheet(); drawImages(); };
   readOnly(m);
