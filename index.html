@@ -697,7 +697,7 @@ button{cursor:pointer}
 .credit{margin:5px 0 0;text-align:center;font-size:12px;color:var(--mute)}.credit a{color:var(--ink)}
 .wm{position:fixed;z-index:999;top:calc(env(safe-area-inset-top) + 62px);right:62px;display:flex;flex-direction:column;align-items:center;gap:2px;opacity:.72;pointer-events:none;background:rgba(255,255,255,.6);border-radius:12px;padding:6px 8px 4px}
 .wm img{width:52px;height:52px}.wm span{font-size:12px;font-weight:600;color:#7b1a55;letter-spacing:.02em}
-.tools button{flex:1 0 50px;height:58px;border-radius:12px;border:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px}
+.tools button{flex:1 0 50px;letter-spacing:-.01em;height:58px;border-radius:12px;border:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px}
 .tools button svg{width:22px;height:22px}
 .tools button.on{background:var(--acc);color:#1b1404;border-color:var(--acc)}
 .hint{position:fixed;z-index:1001;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 94px);background:var(--panel);border:1px solid var(--acc);border-radius:14px;padding:10px 12px;display:none}
@@ -706,7 +706,7 @@ button{cursor:pointer}
 .btn{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#22322c;font-size:15px}
 .btn.pri{background:var(--acc);color:#1b1404;border-color:var(--acc);font-weight:600}
 .btn.del{background:none;border-color:var(--bad);color:var(--bad)}
-.sheet{position:fixed;z-index:1002;left:0;right:0;bottom:0;max-height:78vh;overflow-y:auto;background:var(--panel);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:14px 16px calc(env(safe-area-inset-bottom) + 16px);transform:translateY(105%);transition:transform .22s ease;box-shadow:0 -10px 30px rgba(0,0,0,.4)}
+.sheet{position:fixed;z-index:1002;left:0;right:0;bottom:0;max-height:62vh;overflow-y:auto;background:var(--panel);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:14px 16px calc(env(safe-area-inset-bottom) + 16px);transform:translateY(105%);transition:transform .22s ease;box-shadow:0 -10px 30px rgba(0,0,0,.4)}
 .sheet.open{transform:none}
 @media(min-width:760px){.sheet{left:auto;right:12px;bottom:12px;top:70px;width:400px;max-height:none;border-radius:18px;border:1px solid var(--line)}.hint{right:auto;width:420px}}
 @media(prefers-reduced-motion:reduce){.sheet{transition:none}}
@@ -776,7 +776,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
   <button data-t="lieu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7v9H3z"/><path d="M10 20v-5h4v5"/></svg>Lieu</button>
   <button data-t="point"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6"/></svg>Point</button>
   <button data-t="ligne"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 19 9 9l6 6 6-11"/></svg>Ligne</button>
-  <button data-t="cercle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8" stroke-dasharray="3 2"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>Cercle</button>
+  <button data-t="cercle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8" stroke-dasharray="3 2"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>Cheminée</button>
   <button data-t="zone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7 11 3l9 6-3 11H6z" fill="currentColor" fill-opacity=".25"/></svg>Zone</button>
   <button data-t="image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.6" fill="currentColor"/></svg>Image</button>
   <button data-t="vortex"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 12c0-1 1-2 2-1.5s1.5 2.5 0 3.5-4 .5-4.5-1.5S11 8 13.5 8 18 10 17.5 13s-3.5 5.5-6.5 5S5.5 14 6.5 10 12 4.5 15 5"/></svg>Vortex</button>
@@ -819,16 +819,20 @@ const CATS = {
   cheminee:{n:'Cheminée cosmo-tellurique',c:'#c46bff',g:'cercle'},
   vortex:{n:'Vortex',c:'#ff4fa0',g:'vortex'},
   zone:{n:'Zone perturbée',c:'#ff8a3d',g:'zone'},
-  point:{n:'Point énergétique',c:'#ffffff',g:'point'},
-  memoire:{n:'Mémoire de lieu',c:'#b9a7ff',g:'point'},
+  interet:{n:"Zone d'intérêt",c:'#4fd1a5',g:'zone'},
+  point:{n:'Point énergétique particulier',c:'#ffffff',g:'point'},
+  memoire:{n:'Mémoire',c:'#b9a7ff',g:'point'},
+  defunt:{n:'Défunt',c:'#8d99ae',g:'point'},
+  entite:{n:'Entité',c:'#ff4fd8',g:'point'},
+  elemental:{n:'Élémental',c:'#7ddc1f',g:'point'},
   autre:{n:'Autre',c:'#c3ccd4',g:'point'}
 };
 const DEF_CAT = {point:'point',ligne:'hartmann',cercle:'cheminee',zone:'zone',vortex:'vortex'};
-const TOOL_N = {lieu:'un lieu',point:'un point',ligne:'une ligne',cercle:'un cercle',zone:'une zone',vortex:'un vortex'};
+const TOOL_N = {lieu:'un lieu',point:'un point',ligne:'une ligne',cercle:'une cheminée',zone:'une zone',vortex:'un vortex'};
 const POL = [['pos','Positive (trait plein)'],['neg','Négative (traitillé)']];
 const isNet = it => !!(CATS[it.cat] || {}).net;
 const fixColor = it => { if (isNet(it)) it.color = CATS[it.cat].c; return it; };
-const catsFor = g => Object.entries(CATS).filter(([k, c]) => k === 'autre' || (g === 'ligne' ? c.g === 'ligne' : c.g !== 'ligne'));
+const catsFor = (g, cur) => Object.entries(CATS).filter(([k, c]) => c.g === g || (g === 'ligne' && k === 'autre') || k === cur);
 const PRIV = [['prive','Privé'],['anon','Anonymisé'],['partage','Partageable']];
 const LTYPE = ['Maison','Appartement','Terrain','Bureau / commerce','Lieu public','Autre'];
 
@@ -881,6 +885,41 @@ const icons = {
   point: it => L.divIcon({className:'', iconSize:[22,22], iconAnchor:[11,11], html:`<div class="dot" style="background:${esc(it.color)}"></div>`}),
   vortex: it => L.divIcon({className:'', iconSize:[34,34], iconAnchor:[17,17], html:spiral(esc(it.color))})
 };
+const KM = 111320, rad = d => d * Math.PI / 180;
+const off = (c, dx, dy) => [c[0] + dy / KM, c[1] + dx / (KM * Math.cos(rad(c[0])))];
+const dxy = (c, p) => [(p[1] - c[1]) * KM * Math.cos(rad(c[0])), (p[0] - c[0]) * KM];
+const VTX = [[0, 0], [2 * Math.PI, 2.4], [4 * Math.PI, 6.4], [6 * Math.PI, 13]];
+function vortexPath(c) {
+  const out = [];
+  for (let t = 0; t <= 6 * Math.PI + 1e-9; t += Math.PI / 24) {
+    const k = Math.min(2, Math.floor(t / (2 * Math.PI))), [t0, r0] = VTX[k], [t1, r1] = VTX[k + 1], r = r0 + (r1 - r0) * (t - t0) / (t1 - t0);
+    out.push(off(c, r * Math.cos(t), r * Math.sin(t)));
+  }
+  return out;
+}
+function armLines(it) {
+  const n = Math.max(0, Math.min(12, it.arms | 0)), len = +it.armLen || 0, c = it.coords[0];
+  if (!n || !(len > 0)) return [];
+  const head = Math.min(Math.max(len * 0.14, 0.25), 2), out = [];
+  for (let k = 0; k < n; k++) {
+    const a = (+it.armAz || 0) + k * 2 * Math.PI / n, tip = off(c, len * Math.cos(a), len * Math.sin(a));
+    const w1 = off(tip, -head * Math.cos(a - 0.45), -head * Math.sin(a - 0.45)), w2 = off(tip, -head * Math.cos(a + 0.45), -head * Math.sin(a + 0.45));
+    out.push([c, tip], [w1, tip, w2]);
+  }
+  return out;
+}
+function shapeOf(it, preview) {
+  const st = Object.assign(styleFor(it), preview ? {dashArray:null} : {});
+  if (it.geom === 'cercle') {
+    const g = L.featureGroup([L.circle(it.coords[0], Object.assign({}, st, {radius:it.radius || 1}))]);
+    armLines(it).forEach(l => L.polyline(l, {color:it.color, weight:3, opacity:.95, lineCap:'round', lineJoin:'round'}).addTo(g));
+    return g;
+  }
+  if (it.geom === 'vortex') return L.featureGroup([L.polyline(vortexPath(it.coords[0]), {color:it.color, weight:3, opacity:.95, lineCap:'round'}), L.circleMarker(it.coords[0], {radius:5, color:'#fff', weight:2, fillColor:it.color, fillOpacity:1})]);
+  if (it.geom === 'ligne') return L.polyline(it.coords, preview ? Object.assign({}, st, {weight:Math.max(4, lineWeight(it))}) : st);
+  if (it.geom === 'zone') return L.polygon(it.coords, st);
+  return L.marker(it.coords[0], {icon:icons.point(it)});
+}
 const mpp = () => 40075016.686 * Math.cos(map.getCenter().lat * Math.PI / 180) / Math.pow(2, map.getZoom() + 8);
 const lineWeight = it => it.width > 0 ? Math.max(3, it.width / mpp()) : 4;
 
@@ -897,7 +936,7 @@ function draw() {
   for (const k in layers) delete layers[k];
   if (!S.hide.lieu) for (const p of S.places) {
     const m = L.marker([p.lat, p.lng], {icon:icons.lieu(), draggable:mine(p), title:p.name});
-    m.on('click', () => openPlace(p.id));
+    m.on('click', ev => { if (mode || tipWork || (typeof editing !== 'undefined' && editing)) { map.fire('click', {latlng:ev.latlng}); return; } openPlace(p.id); });
     m.on('dragend', e => { const ll = e.target.getLatLng(); p.lat = ll.lat; p.lng = ll.lng; touch(p, 'lieu'); save(); });
     if (S.hide['a_' + (p.auteur || '')]) continue;
     m.addTo(group); layers[p.id] = m;
@@ -905,13 +944,11 @@ function draw() {
   for (const it of S.items) {
     if (S.hide[it.cat] || S.hide['a_' + (it.auteur || '')]) continue;
     let ly;
-    if (it.geom === 'point' || it.geom === 'vortex') {
-      ly = L.marker(it.coords[0], {icon:icons[it.geom](it), draggable:mine(it), title:it.name || CATS[it.cat].n});
+    if (it.geom === 'point') {
+      ly = L.marker(it.coords[0], {icon:icons.point(it), draggable:mine(it), title:it.name || CATS[it.cat].n});
       ly.on('dragend', e => { const ll = e.target.getLatLng(); it.coords = [[ll.lat, ll.lng]]; touch(it, 'phenomene'); save(); });
-    } else if (it.geom === 'cercle') ly = L.circle(it.coords[0], Object.assign(styleFor(it), {radius:it.radius || 1}));
-    else if (it.geom === 'ligne') ly = L.polyline(it.coords, styleFor(it));
-    else ly = L.polygon(it.coords, styleFor(it));
-    ly.on('click', ev => { if (mode) return; L.DomEvent.stop(ev); openItem(it.id); });
+    } else ly = shapeOf(it);
+    ly.on('click', ev => { if (mode || tipWork || (typeof editing !== 'undefined' && editing)) { if (ev.target instanceof L.Marker) map.fire('click', {latlng:ev.latlng}); return; } L.DomEvent.stop(ev); openItem(it.id); });
     ly.addTo(group); layers[it.id] = ly;
   }
 }
@@ -920,6 +957,7 @@ map.on('zoomend', () => { for (const it of S.items) if (it.geom === 'ligne' && l
 /* ---------- dessin ---------- */
 let mode = null, pts = [], temp = L.layerGroup().addTo(map);
 function setMode(t) {
+  if (tipWork) { tipWork = null; $('hint').style.display = 'none'; }
   if (t && typeof stopEdit === 'function' && editing) stopEdit(true);
   mode = t; pts = []; temp.clearLayers();
   document.querySelectorAll('.tools button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
@@ -941,6 +979,7 @@ function updHint() {
 }
 $('hintBtns').onclick = e => {
   const a = e.target.closest('button')?.dataset.h; if (!a) return;
+  if (a === 'tipx' && tipWork) { const t = tipWork; tipWork = null; $('hint').style.display = 'none'; openItem(t.id, t.it); return; }
   if (a === 'quit') setMode(null);
   if (a === 'here' && myPos) addPt(L.latLng(myPos));
   if (a === 'undo') { pts.pop(); preview(); }
@@ -960,7 +999,10 @@ function addPt(ll) {
   const g = mode; setMode(null); newItem(g, [p]);
 }
 function finish() { const g = mode, c = pts.slice(); setMode(null); newItem(g, c); }
-map.on('click', e => { if (mode) addPt(e.latlng); });
+map.on('click', e => {
+  if (tipWork) { const t = tipWork, d = dxy(t.it.coords[0], [e.latlng.lat, e.latlng.lng]); t.it.armAz = Math.atan2(d[1], d[0]); t.it.armLen = Math.hypot(d[0], d[1]); tipWork = null; $('hint').style.display = 'none'; openItem(t.id, t.it); return; }
+  if (mode) addPt(e.latlng);
+});
 $('tools').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.t === 'image') { setMode(null); stopEdit(true); $('imgIn').click(); return; } setMode(mode === b.dataset.t ? null : b.dataset.t); };
 
 /* ---------- fiches ---------- */
@@ -1007,23 +1049,35 @@ function openPlace(id, coords) {
 
 function newItem(geom, coords) {
   const cat = DEF_CAT[geom];
-  const it = {geom, coords, cat, color:CATS[cat].c, polarity:CATS[cat].net ? 'pos' : '', auteur:S.me, width:0, radius:geom === 'cercle' ? 1 : 0, placeId:nearestPlace(coords[0]) || ''};
+  const it = {geom, coords, cat, color:CATS[cat].c, polarity:CATS[cat].net ? 'pos' : '', auteur:S.me, width:0, radius:geom === 'cercle' ? 1 : 0, arms:0};
   pending = it; openItem(null);
 }
-function openItem(id) {
-  const it = id ? S.items.find(x => x.id === id) : pending;
+let tipWork = null;
+function readForm(it) {
+  Object.assign(it, {cat:val('fCat'), name:val('fName').trim(), color:val('fCol'), notes:val('fNotes').trim(), date:val('fDate')});
+  it.polarity = isNet(it) ? (segVal('pol') || it.polarity || 'pos') : ''; fixColor(it);
+  if (it.geom === 'ligne') it.width = Math.max(0, parseFloat(val('fW')) || 0);
+  if (it.geom === 'cercle') { const r = parseFloat(val('fR')); if (r > 0) it.radius = r; it.arms = Math.max(0, Math.min(12, parseInt(val('fArms'), 10) || 0)); }
+}
+function openItem(id, work) {
+  const orig = id ? S.items.find(x => x.id === id) : null;
+  if (id && !orig) return;
+  const it = work || (orig ? JSON.parse(JSON.stringify(orig)) : pending);
   if (!it) return;
-  const cats = catsFor(it.geom).map(([k, c]) => `<option value="${k}" ${k === it.cat ? 'selected' : ''}>${c.n}</option>`).join('');
-  const places = `<option value="">Aucun</option>` + S.places.map(p => `<option value="${esc(p.id)}" ${p.id === it.placeId ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  if (!id) pending = it;
+  const cats = catsFor(it.geom, it.cat).map(([k, c]) => `<option value="${k}" ${k === it.cat ? 'selected' : ''}>${c.n}</option>`).join('');
   const size = it.geom === 'ligne' ? `<label class="f">Largeur de la bande (m, 0 = simple trait)<input id="fW" type="number" inputmode="decimal" min="0" step="0.1" value="${it.width || 0}"></label>`
     : it.geom === 'cercle' ? `<label class="f">Rayon (m)<input id="fR" type="number" inputmode="decimal" min="0.1" step="0.1" value="${it.radius || 1}"></label>` : '';
-  const geomN = {point:'Point', ligne:'Ligne', cercle:'Cercle', zone:'Zone', vortex:'Vortex'}[it.geom];
+  const arms = it.geom === 'cercle' ? `<label class="f">Nombre de bras (0 = aucun)<input id="fArms" type="number" inputmode="numeric" min="0" max="12" step="1" value="${it.arms | 0}"></label>
+  <div id="armBox"><p class="note" id="armNote"></p><button class="btn" id="sTip" type="button">Placer la pointe d'un bras</button></div>` : '';
+  const vnote = it.geom === 'vortex' ? '<p class="note">Spirale à 3 spires de 2,40 m, 6,40 m et 13 m de rayon, à l\'échelle réelle.</p>' : '';
+  const geomN = {point:'Point', ligne:'Ligne', cercle:'Cheminée', zone:'Zone', vortex:'Vortex'}[it.geom];
   sheet.innerHTML = `<h2>${id ? esc(it.name || CATS[it.cat].n) : 'Nouveau phénomène'} <small style="color:var(--mute);font-size:14px;font-weight:400">${geomN}</small></h2>
   <label class="f">Catégorie<select id="fCat">${cats}</select></label>
   <label class="f">Nom (facultatif)<input id="fName" value="${esc(it.name)}"></label>
   <div class="cols"><label class="f" id="colBox">Couleur<input id="fCol" type="color" value="${esc(it.color)}"></label>${size || '<span></span>'}</div>
   <div id="polBox"><label class="f">Polarité du réseau</label>${seg('pol', POL, it.polarity || 'pos')}<p class="note">Couleur fixée par le type de réseau.</p></div>
-  <label class="f">Lieu associé<select id="fPlace">${places}</select></label>
+  ${arms}${vnote}
   <label class="f">Notes, méthode de détection<textarea id="fNotes">${esc(it.notes)}</textarea></label>
   ${dateLine(it)}
   ${it.auteur ? `<p class="note">Relevé par ${esc(it.auteur)}</p>` : ''}
@@ -1032,19 +1086,24 @@ function openItem(id) {
   const syncCat = () => { const net = !!CATS[$('fCat').value].net; $('polBox').style.display = net ? '' : 'none'; $('colBox').style.visibility = net ? 'hidden' : ''; };
   $('fCat').onchange = () => { $('fCol').value = CATS[$('fCat').value].c; syncCat(); };
   syncCat();
-  if (!id) { const pv = Object.assign({}, it); temp.clearLayers(); if (it.geom === 'cercle') L.circle(it.coords[0], {radius:it.radius, color:it.color}).addTo(temp); else if (it.geom === 'ligne') L.polyline(it.coords, {color:it.color, weight:4}).addTo(temp); else if (it.geom === 'zone') L.polygon(it.coords, {color:it.color}).addTo(temp); else L.marker(it.coords[0], {icon:icons[it.geom](pv)}).addTo(temp); }
+  if (orig && layers[id]) { group.removeLayer(layers[id]); needDraw = true; }
+  const armUi = () => { const b = $('armBox'); if (!b) return; b.style.display = it.arms > 0 ? '' : 'none'; $('armNote').textContent = it.armLen > 0 ? `Bras de ${it.armLen.toFixed(1).replace('.', ',')} m, répartis à ${Math.round(360 / it.arms)}° les uns des autres.` : 'Touchez le bouton puis l\'endroit où arrive la pointe d\'un bras : les autres se placent à angles égaux.'; };
+  const preview = () => { temp.clearLayers(); shapeOf(it, true).addTo(temp); armUi(); };
+  preview();
+  requestAnimationFrame(() => { if (innerWidth >= 760) return; const c = centroid(it), pt = map.latLngToContainerPoint(c), free = innerHeight - sheet.offsetHeight, want = Math.max(70, free / 2 + 20); if (pt.y > free - 30 || pt.y < 60) map.panBy([0, pt.y - want], {animate:true}); });
+  sheet.oninput = e => { if (!$("fCat") || !e.target.closest('label.f') || (orig && !mine(orig))) return; readForm(it); preview(); };
+  sheet.onchange = sheet.oninput;
+  if ($('sTip')) $('sTip').onclick = () => { readForm(it); tipWork = {id, it}; sheet.classList.remove('open'); pending = null; $('hintTxt').textContent = "Touchez l'endroit où arrive la pointe d'un bras."; $('hintBtns').innerHTML = '<button class="btn" data-h="tipx">Retour à la fiche</button>'; $('hint').style.display = 'block'; };
   $('sOk').onclick = () => {
-    Object.assign(it, {cat:val('fCat'), name:val('fName').trim(), color:val('fCol'), placeId:val('fPlace'), notes:val('fNotes').trim(), date:val('fDate'), maj:Date.now()});
-    it.polarity = isNet(it) ? (segVal('pol') || 'pos') : ''; fixColor(it);
-    if (it.geom === 'ligne') it.width = Math.max(0, parseFloat(val('fW')) || 0);
-    if (it.geom === 'cercle') it.radius = Math.max(0.1, parseFloat(val('fR')) || 1);
-    if (!id) { it.id = uid(); S.items.push(it); }
-    if (!it.auteur) it.auteur = S.me;
-    touch(it, 'phenomene');
+    readForm(it); it.maj = Date.now();
+    let tgt = orig;
+    if (orig) Object.assign(orig, it); else { it.id = uid(); S.items.push(it); tgt = it; }
+    if (!tgt.auteur) tgt.auteur = S.me;
+    touch(tgt, 'phenomene');
     save(); closeSheet(); draw(); toast('Phénomène enregistré');
   };
   $('sX').onclick = closeSheet;
-  if (id) readOnly(it);
+  if (orig) readOnly(orig);
   wireDel(() => { S.items = S.items.filter(x => x.id !== id); tomb(id, 'phenomene'); save(); closeSheet(); draw(); toast('Phénomène supprimé'); });
 }
 
@@ -1067,8 +1126,8 @@ $('bData').onclick = () => {
     + Object.entries(CATS).map(([k, c]) => `<label class="chk"><input type="checkbox" data-h="${k}" ${S.hide[k] ? '' : 'checked'}><span class="sw" style="background:${c.c}"></span>${c.n} (${cnt(k)})</label>`).join('');
   const authors = [...new Set(S.items.concat(S.places).map(x => x.auteur || ''))].sort();
   const afilt = authors.length > 1 ? authors.map(a => `<label class="chk"><input type="checkbox" data-h="a_${esc(a)}" ${S.hide['a_' + a] ? '' : 'checked'}>${esc(a || 'Sans nom')}</label>`).join('') : '';
-  const list = S.places.map(p => `<button data-go="${esc(p.id)}"><span class="sw" style="background:var(--acc)"></span><span>${esc(p.name)}<small>${esc(p.type)} · ${S.items.filter(i => i.placeId === p.id).length} phénomène(s)</small></span></button>`).join('')
-    + S.items.map(i => `<button data-go="${esc(i.id)}"><span class="sw" style="background:${esc(i.color)}"></span><span>${esc(i.name || CATS[i.cat].n)}<small>${esc(CATS[i.cat].n)}${isNet(i) ? (i.polarity === 'neg' ? ' négatif' : ' positif') : ''}${i.placeId ? ' · ' + esc(placeName(i.placeId)) : ''}${i.auteur ? ' · ' + esc(i.auteur) : ''}</small></span></button>`).join('');
+  const list = S.places.map(p => `<button data-go="${esc(p.id)}"><span class="sw" style="background:var(--acc)"></span><span>${esc(p.name)}<small>${esc(p.type)}</small></span></button>`).join('')
+    + S.items.map(i => `<button data-go="${esc(i.id)}"><span class="sw" style="background:${esc(i.color)}"></span><span>${esc(i.name || CATS[i.cat].n)}<small>${esc(CATS[i.cat].n)}${isNet(i) ? (i.polarity === 'neg' ? ' négatif' : ' positif') : ''}${i.geom === 'cercle' && i.arms ? ' · ' + i.arms + ' bras' : ''}${i.auteur ? ' · ' + esc(i.auteur) : ''}</small></span></button>`).join('');
   sheet.innerHTML = `<h2>Mes relevés</h2>
   <label class="f">Votre nom (inscrit sur chacun de vos relevés)<input id="fMe" value="${esc(S.me)}" placeholder="Ex. Al"></label>
   ${S.images.length ? `<h3>Relevés en image</h3><div class="list">${S.images.map(m => `<button data-img="${esc(m.id)}"><span class="sw" style="background:#9fe3ff"></span><span>${esc(m.name || 'Relevé')}<small>${m.privacy === 'prive' ? 'Privé' : 'Partagé'}${m.auteur ? ' · ' + esc(m.auteur) : ''}</small></span></button>`).join('')}</div>` : ''}
@@ -1109,13 +1168,14 @@ function selection(anon) {
   const items = S.items.filter(i => !hidden.has(i.placeId)).map(i => Object.assign({}, i, {name:'', notes:''}));
   return {places, items};
 }
+const azDeg = i => Math.round(((90 - (+i.armAz || 0) * 180 / Math.PI) % 360 + 360) % 360);
 const lab = (arr, v) => (arr.find(a => a[0] === v) || [,''])[1];
 function toFeatures(sel) {
   const f = sel.places.map(p => ({type:'Feature', geometry:{type:'Point', coordinates:[p.lng, p.lat]}, properties:{objet:'lieu', id:p.id, nom:p.name, type_lieu:p.type, adresse:p.address, notes:p.notes, date:p.date, confidentialite:p.privacy, auteur:p.auteur || '', maj:p.maj || 0}}));
   for (const i of sel.items) {
     const ll = i.coords.map(c => [c[1], c[0]]);
     const geometry = i.geom === 'ligne' ? {type:'LineString', coordinates:ll} : i.geom === 'zone' ? {type:'Polygon', coordinates:[ll.concat([ll[0]])]} : {type:'Point', coordinates:ll[0]};
-    f.push({type:'Feature', geometry, properties:{objet:'phenomene', id:i.id, forme:i.geom, categorie:i.cat, categorie_nom:CATS[i.cat].n, nom:i.name, couleur:i.color, polarite:isNet(i) ? (i.polarity === 'neg' ? 'negative' : 'positive') : null, rayon_m:i.geom === 'cercle' ? i.radius : null, largeur_m:i.geom === 'ligne' ? i.width : null, lieu_id:i.placeId || null, notes:i.notes, date:i.date, auteur:i.auteur || '', maj:i.maj || 0}});
+    f.push({type:'Feature', geometry, properties:{objet:'phenomene', id:i.id, forme:i.geom, categorie:i.cat, categorie_nom:CATS[i.cat].n, nom:i.name, couleur:i.color, polarite:isNet(i) ? (i.polarity === 'neg' ? 'negative' : 'positive') : null, rayon_m:i.geom === 'cercle' ? i.radius : null, largeur_m:i.geom === 'ligne' ? i.width : null, bras:i.geom === 'cercle' ? (i.arms | 0) : null, bras_azimut_deg:i.geom === 'cercle' && i.arms ? azDeg(i) : null, bras_longueur_m:i.geom === 'cercle' && i.arms ? +(+i.armLen || 0).toFixed(2) : null, notes:i.notes, date:i.date, auteur:i.auteur || '', maj:i.maj || 0}});
   }
   return f;
 }
@@ -1140,12 +1200,12 @@ async function shareGeo(anon) {
 function exportCsv(anon) {
   const sel = selection(anon);
   const q = v => { const s = String(v ?? ''); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const rows = [['objet','categorie','nom','lieu','forme','latitude','longitude','rayon_m','largeur_m','polarite','couleur','auteur','date','notes','geometrie_wkt']];
-  for (const p of sel.places) rows.push(['lieu', p.type, p.name, '', 'point', p.lat, p.lng, '', '', '', '', p.auteur || '', p.date, p.notes, `POINT(${p.lng} ${p.lat})`]);
+  const rows = [['objet','categorie','nom','forme','latitude','longitude','rayon_m','largeur_m','bras','bras_azimut_deg','bras_longueur_m','polarite','couleur','auteur','date','notes','geometrie_wkt']];
+  for (const p of sel.places) rows.push(['lieu', p.type, p.name, 'point', p.lat, p.lng, '', '', '', '', '', '', '', p.auteur || '', p.date, p.notes, `POINT(${p.lng} ${p.lat})`]);
   for (const i of sel.items) {
     const c = centroid(i), xy = i.coords.map(p => p[1] + ' ' + p[0]);
     const wkt = i.geom === 'ligne' ? `LINESTRING(${xy.join(', ')})` : i.geom === 'zone' ? `POLYGON((${xy.concat([xy[0]]).join(', ')}))` : `POINT(${xy[0]})`;
-    rows.push(['phénomène', CATS[i.cat].n, i.name, placeName(i.placeId), i.geom, c[0].toFixed(7), c[1].toFixed(7), i.geom === 'cercle' ? i.radius : '', i.geom === 'ligne' ? i.width : '', isNet(i) ? (i.polarity === 'neg' ? 'négative' : 'positive') : '', i.color, i.auteur || '', i.date, i.notes, wkt]);
+    rows.push(['phénomène', CATS[i.cat].n, i.name, i.geom === 'cercle' ? 'cheminée' : i.geom, c[0].toFixed(7), c[1].toFixed(7), i.geom === 'cercle' ? i.radius : '', i.geom === 'ligne' ? i.width : '', i.geom === 'cercle' ? (i.arms | 0) : '', i.geom === 'cercle' && i.arms ? azDeg(i) : '', i.geom === 'cercle' && i.arms ? (+i.armLen || 0).toFixed(2) : '', isNet(i) ? (i.polarity === 'neg' ? 'négative' : 'positive') : '', i.color, i.auteur || '', i.date, i.notes, wkt]);
   }
   download(`geobio-${stamp()}${anon ? '-anonyme' : ''}.csv`, '﻿' + rows.map(r => r.map(q).join(';')).join('\r\n'), 'text/csv');
 }
@@ -1166,7 +1226,7 @@ $('fileIn').onchange = async e => {
       else if (g.type === 'LineString') { coords = g.coordinates.map(c => [c[1], c[0]]); geom = 'ligne'; }
       else if (g.type === 'Polygon') { coords = g.coordinates[0].slice(0, -1).map(c => [c[1], c[0]]); geom = 'zone'; }
       else continue;
-      S.items.push(fixColor({id, geom, coords, cat, name:pr.nom || '', color:pr.couleur || CATS[cat].c, polarity:CATS[cat].net ? (/^(neg|-)/.test(pr.polarite || '') ? 'neg' : 'pos') : '', auteur:pr.auteur || '', maj, width:pr.largeur_m || 0, radius:pr.rayon_m || 1, placeId:pr.lieu_id || '', notes:pr.notes || '', date:pr.date || ''}));
+      S.items.push(fixColor({id, geom, coords, cat, name:pr.nom || '', color:pr.couleur || CATS[cat].c, polarity:CATS[cat].net ? (/^(neg|-)/.test(pr.polarite || '') ? 'neg' : 'pos') : '', auteur:pr.auteur || '', maj, width:pr.largeur_m || 0, radius:pr.rayon_m || 1, arms:+pr.bras || 0, armLen:+pr.bras_longueur_m || 0, armAz:pr.bras_azimut_deg == null ? 0 : (90 - pr.bras_azimut_deg) * Math.PI / 180, notes:pr.notes || '', date:pr.date || ''}));
       S.items[S.items.length - 1].maj ||= Date.now(); S.dirty[id] = 'phenomene';
       ni++;
     }
