@@ -745,6 +745,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .vgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:6px}
 .vgrid button{height:44px;border-radius:10px;border:2px solid var(--line);font-size:11px;color:#111;padding:0;display:flex;align-items:flex-end;justify-content:center;padding-bottom:2px}
 .pgrp{border-bottom:1px solid var(--line)}.pgrp>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:10px 0}.pgrp>summary::-webkit-details-marker{display:none}.pgrp>summary::before{content:'▸';width:1em}.pgrp[open]>summary::before{content:'▾'}.pgrp>summary>span{flex:1;display:flex;flex-direction:column;font-weight:600}.pgrp>summary small{font-weight:400;color:var(--mute);font-size:13px}.pgrp>summary b{min-width:2em;text-align:center;border-radius:10px;background:var(--line);padding:2px 6px;font-size:13px}.pgrp .list{padding-left:14px}
+.leaflet-tooltip{font-size:13px;line-height:1.35}.leaflet-tooltip small{color:#555}
 .kpis{clear:both;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}.kpis div{border:1px solid var(--line);border-radius:12px;padding:10px}.kpis b{display:block;font-size:24px}.kpis span{font-size:13px;color:var(--mute)}
 .vgrid.vib{grid-template-columns:repeat(4,minmax(0,1fr))}
 .vgrid.vib button{font-size:12px;font-weight:600;text-shadow:0 0 3px rgba(255,255,255,.7)}
@@ -993,13 +994,13 @@ function shapeOf(it, preview) {
     return g;
   }
   if (it.geom === 'vortex') return L.featureGroup([L.polyline(vortexPath(it.coords[0]), {color:it.color, weight:3, opacity:.95, lineCap:'round'}), L.circleMarker(it.coords[0], {radius:5, color:'#fff', weight:2, fillColor:it.color, fillOpacity:1})]);
-  if (it.geom === 'ligne') return L.polyline(it.coords, preview ? Object.assign({}, st, {weight:Math.max(4, lineWeight(it))}) : st);
+  if (it.geom === 'ligne') return L.polyline(it.coords, st);
   if (it.geom === 'zone') return L.polygon(it.coords, st);
   return L.marker(it.coords[0], {icon:icons.point(it)});
 }
 const mpp = () => 40075016.686 * Math.cos(map.getCenter().lat * Math.PI / 180) / Math.pow(2, map.getZoom() + 8);
-const LVW = [0, 2, 4, 6, 9, 12];
-const lineWeight = it => { const base = isNet(it) && it.level ? LVW[it.level] || 4 : 4; return it.width > 0 ? Math.max(base, it.width / mpp()) : base; };
+const LVW = [0, 2, 5, 9, 14, 20];
+const lineWeight = it => isNet(it) && it.level ? LVW[it.level] || 4 : 4;
 
 /* ---------- rendu ---------- */
 const group = L.layerGroup().addTo(map);
@@ -1025,6 +1026,16 @@ function wireVop(id, apply) {
   s.oninput = e => { e.stopPropagation(); const v = +s.value; if (v) S.vop[id] = v; else delete S.vop[id]; $('vopV').textContent = v + ' %'; apply(fadeF(id)); };
   s.onchange = e => { e.stopPropagation(); save(); };
 }
+function tipFor(it) {
+  const c = CATS[it.cat] || {n:''};
+  let t = it.cat === 'cheminee' ? 'CCT (cheminée cosmo-tellurique)' : isNet(it) ? c.n + ' · ' + (it.polarity === 'neg' ? 'négatif' : 'positif') + (it.level ? ' · niveau ' + it.level : '') : c.n;
+  if (it.geom === 'cercle' && it.arms) t += ' · ' + it.arms + ' bras';
+  let s = `<b>${esc(t)}</b>`;
+  if (it.name) s += '<br>' + esc(it.name);
+  if (it.vib) s += '<br>Couleur vibratoire : ' + esc(vibName(it.vib));
+  if (it.auteur) s += `<br><small>Relevé par ${esc(it.auteur)}</small>`;
+  return s;
+}
 function draw() {
   group.clearLayers();
   for (const k in layers) delete layers[k];
@@ -1033,6 +1044,7 @@ function draw() {
     m.on('click', ev => { if (mode || tipWork || (typeof editing !== 'undefined' && editing)) { map.fire('click', {latlng:ev.latlng}); return; } openPlace(p.id); });
     m.on('dragend', e => { const ll = e.target.getLatLng(); p.lat = ll.lat; p.lng = ll.lng; touch(p, 'lieu'); save(); });
     if (S.hide['a_' + (p.auteur || '')]) continue;
+    m.bindTooltip(`<b>${esc(p.name || 'Lieu')}</b>${p.type ? '<br>' + esc(p.type) : ''}`, {direction:'top', offset:[0, -28]});
     m.addTo(group); layers[p.id] = m; fadeLayer(m, fadeF(p.id));
   }
   for (const it of S.items) {
@@ -1043,6 +1055,7 @@ function draw() {
       ly.on('dragend', e => { const ll = e.target.getLatLng(); it.coords = [[ll.lat, ll.lng]]; touch(it, 'phenomene'); save(); });
     } else ly = shapeOf(it);
     ly.on('click', ev => { if (mode || tipWork || (typeof editing !== 'undefined' && editing)) { if (ev.target instanceof L.Marker) map.fire('click', {latlng:ev.latlng}); return; } L.DomEvent.stop(ev); openItem(it.id); });
+    ly.bindTooltip(tipFor(it), {sticky:it.geom !== 'point', direction:'top', offset:it.geom === 'point' ? [0, -14] : [0, -8]});
     ly.addTo(group); layers[it.id] = ly; fadeLayer(ly, fadeF(it.id));
   }
 }
@@ -1176,7 +1189,6 @@ function readForm(it) {
   if ($('fPlace')) { it.placeId = val('fPlace'); if (it.placeId) S.lastPlace = it.placeId; }
   it.polarity = isNet(it) ? (segVal('pol') || it.polarity || 'pos') : '';
   if (isNet(it)) it.level = +(segVal('niv') || it.level || 1); else delete it.level; fixColor(it);
-  if (it.geom === 'ligne') it.width = Math.max(0, parseFloat(val('fW')) || 0);
   if (it.geom === 'zone') { it.fill = val('fFill') || it.color; it.fillOp = Math.round(100 - (+val('fTr') || 0)) / 100; }
   if (it.geom === 'cercle') { const r = parseFloat(val('fR')); if (r > 0) it.radius = r; it.arms = Math.max(0, Math.min(12, parseInt(val('fArms'), 10) || 0)); }
 }
@@ -1187,8 +1199,7 @@ function openItem(id, work) {
   if (!it) return;
   if (!id) pending = it;
   const cats = catsFor(it.geom, it.cat).map(([k, c]) => `<option value="${k}" ${k === it.cat ? 'selected' : ''}>${c.n}</option>`).join('');
-  const size = it.geom === 'ligne' ? `<label class="f">Largeur de la bande (m, 0 = simple trait)<input id="fW" type="number" inputmode="decimal" min="0" step="0.1" value="${it.width || 0}"></label>`
-    : it.geom === 'cercle' ? `<label class="f">Rayon (m)<input id="fR" type="number" inputmode="decimal" min="0.1" step="0.1" value="${it.radius || 1}"></label>` : '';
+  const size = it.geom === 'cercle' ? `<label class="f">Rayon (m)<input id="fR" type="number" inputmode="decimal" min="0.1" step="0.1" value="${it.radius || 1}"></label>` : '';
   const arms = it.geom === 'cercle' ? `<label class="f">Nombre de bras (0 = aucun)<input id="fArms" type="number" inputmode="numeric" min="0" max="12" step="1" value="${it.arms | 0}"></label>
   <div id="armBox"><p class="note" id="armNote"></p><button class="btn" id="sTip" type="button">Placer la pointe d'un bras</button></div>` : '';
   const zfill = it.geom === 'zone' ? `<label class="f">Couleur de l'intérieur<input id="fFill" type="color" value="${esc(it.fill || it.color)}"></label>
@@ -1196,7 +1207,6 @@ function openItem(id, work) {
   const vnote = it.geom === 'vortex' ? '<p class="note">Spirale à 3 spires de 2,40 m, 6,40 m et 13 m de rayon, à l\'échelle réelle.</p>' : '';
   const geomN = {point:'Point', ligne:'Ligne', cercle:'Cheminée', zone:'Zone', vortex:'Vortex'}[it.geom];
   sheet.innerHTML = `<h2>${id ? esc(it.name || CATS[it.cat].n) : 'Nouveau phénomène'} <small style="color:var(--mute);font-size:14px;font-weight:400">${geomN}</small></h2>
-  ${placeSelect(it.placeId, centroid(it))}
   ${!orig || mine(orig) ? `<label class="f">Partage</label>${seg('ipriv', [['partage', 'Partagé avec l\'équipe'], ['prive', 'Privé (cet appareil seulement)']], it.privacy || 'partage')}` : ''}
   <label class="f">Catégorie<select id="fCat">${cats}</select></label>
   <label class="f">Nom (facultatif)<input id="fName" value="${esc(it.name)}"></label>
@@ -1817,7 +1827,6 @@ function openImage(id) {
   const m = S.images.find(x => x.id === id); if (!m) return;
   setMode(null);
   sheet.innerHTML = `<h2>${esc(m.name || 'Relevé en image')}</h2>
-  ${placeSelect(m.placeId, toLL(m.c))}
   <label class="f">Nom<input id="fName" value="${esc(m.name)}"></label>
   <label class="f">Transparence<input type="range" id="fOp" min="0" max="85" step="5" value="${Math.round(100 - (m.opacity ?? 0.75) * 100)}"></label>
   <label class="f">Partage</label>${seg('priv', [['partage', 'Partagé avec l\'équipe'], ['prive', 'Privé (ce téléphone)']], m.privacy || 'partage')}
@@ -1826,7 +1835,7 @@ function openImage(id) {
   sheet.classList.add('open');
   focusOn(L.latLngBounds([[0, 0], [m.w, 0], [0, m.h], [m.w, m.h]].map(([i, j]) => toLL(imgPt(m, i, j)))));
   $('fOp').oninput = () => { if (imgEls[id]) imgEls[id].style.opacity = (100 - $('fOp').value) / 100 * fadeF(id); };
-  $('sOk').onclick = () => { m.name = val('fName').trim(); m.opacity = (100 - $('fOp').value) / 100; m.privacy = segVal('priv') || 'partage'; m.placeId = val('fPlace'); touch(m, 'image'); save(); closeSheet(); drawImages(); toast('Enregistré'); };
+  $('sOk').onclick = () => { m.name = val('fName').trim(); m.opacity = (100 - $('fOp').value) / 100; m.privacy = segVal('priv') || 'partage'; touch(m, 'image'); save(); closeSheet(); drawImages(); toast('Enregistré'); };
   $('sAdj').onclick = () => { closeSheet(); startEdit(m, null, false); };
   $('sX').onclick = () => { closeSheet(); drawImages(); };
   readOnly(m);
@@ -1989,7 +1998,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796467853';
+const BUILD = '1796469628';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
