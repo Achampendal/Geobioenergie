@@ -1149,6 +1149,7 @@ function itemBounds(it) {
 function openPlace(id, coords) {
   const p = id ? S.places.find(x => x.id === id) : {lat:coords[0], lng:coords[1], privacy:'partage', type:'Maison'};
   if (!p) return;
+  if (needDraw) { needDraw = false; draw(); } temp.clearLayers();
   sheet.innerHTML = `<h2>${id ? esc(p.name || 'Lieu') : 'Nouveau lieu'}</h2>
   <label class="f">Nom du lieu<input id="fName" value="${esc(p.name)}" placeholder="Ex. Maison Dupont"></label>
   <label class="f">Type<select id="fType">${LTYPE.map(t => `<option ${t === p.type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
@@ -1197,6 +1198,7 @@ function openItem(id, work) {
   if (id && !orig) return;
   const it = work || (orig ? JSON.parse(JSON.stringify(orig)) : pending);
   if (!it) return;
+  if (needDraw) { needDraw = false; draw(); }
   if (!id) pending = it;
   const cats = catsFor(it.geom, it.cat).map(([k, c]) => `<option value="${k}" ${k === it.cat ? 'selected' : ''}>${c.n}</option>`).join('');
   const size = it.geom === 'cercle' ? `<label class="f">Rayon (m)<input id="fR" type="number" inputmode="decimal" min="0.1" step="0.1" value="${it.radius || 1}"></label>` : '';
@@ -1859,7 +1861,7 @@ map.on('click', e => {
 });
 function openImage(id) {
   const m = S.images.find(x => x.id === id); if (!m) return;
-  setMode(null);
+  setMode(null); if (needDraw) { needDraw = false; draw(); }
   sheet.innerHTML = `<h2>${esc(m.name || 'Relevé en image')}</h2>
   <label class="f">Nom<input id="fName" value="${esc(m.name)}"></label>
   <label class="f">Transparence<input type="range" id="fOp" min="0" max="85" step="5" value="${Math.round(100 - (m.opacity ?? 0.75) * 100)}"></label>
@@ -2033,7 +2035,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796473559';
+const BUILD = '1796474007';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
