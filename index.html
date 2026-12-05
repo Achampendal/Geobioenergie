@@ -1159,7 +1159,7 @@ function openPlace(id, coords) {
   <label class="f">Confidentialité</label>${seg('priv', PRIV, p.privacy)}
   <p class="note">Un lieu privé n'est jamais envoyé : il n'apparaît que sur l'appareil où vous l'avez créé.</p>
   <div class="row" style="margin-top:14px"><button class="btn pri" id="sOk">Enregistrer</button><button class="btn" id="sX">Fermer</button>${delBtn(id)}</div>`;
-  sheet.classList.add('open'); if (id) focusOn(L.latLng(p.lat, p.lng).toBounds(60));
+  sheet.classList.add('open'); sheet.dataset.panel = ''; if (id) focusOn(L.latLng(p.lat, p.lng).toBounds(60));
   if (!id) { L.marker([p.lat, p.lng], {icon:icons.lieu()}).addTo(temp); }
   $('sOk').onclick = () => {
     Object.assign(p, {name:val('fName').trim() || 'Lieu sans nom', type:val('fType'), address:val('fAddr').trim(), notes:val('fNotes').trim(), date:val('fDate'), privacy:segVal('priv') || 'prive', maj:Date.now()});
@@ -1220,7 +1220,7 @@ function openItem(id, work) {
   ${dateLine(it)}
   ${it.auteur ? `<p class="note">Relevé par ${esc(it.auteur)}</p>` : ''}
   <div class="row" style="margin-top:14px"><button class="btn pri" id="sOk">Enregistrer</button><button class="btn" id="sX">${id ? 'Fermer' : 'Abandonner'}</button>${delBtn(id)}</div>`;
-  sheet.classList.add('open');
+  sheet.classList.add('open'); sheet.dataset.panel = '';
   const vibUi = () => {
     const cat = $('fCat').value, box = $('vibBox'), ro = orig && !canEdit(orig);
     if (!VRANGE[cat]) { box.innerHTML = ''; it.vib = ''; return; }
@@ -1303,7 +1303,7 @@ $('bBase').onclick = () => {
   if (!mode && !tipWork) setMode(null); // un dessin en cours reste actif
   sheet.innerHTML = `<h2>Fond de carte</h2><div class="list">${Object.entries(BASES).map(([k, b]) => `<button data-b="${k}"><span class="sw" style="background:${k === S.base ? 'var(--acc)' : 'var(--line)'}"></span><span>${b.n}<small>${BASE_DESC[k]}</small></span></button>`).join('')}</div>
   <p class="note">Tous les fonds couvrent le monde entier ; les fonds « CH » sont plus détaillés en Suisse. Hors connexion, seules les zones déjà affichées restent visibles.</p><div class="row"><button class="btn" id="sX">Fermer</button></div>`;
-  sheet.classList.add('open');
+  sheet.classList.add('open'); sheet.dataset.panel = '';
   sheet.querySelectorAll('[data-b]').forEach(b => b.onclick = () => { setBase(b.dataset.b); closeSheet(); });
   $('sX').onclick = closeSheet;
 };
@@ -1832,7 +1832,7 @@ function openImage(id) {
   <label class="f">Partage</label>${seg('priv', [['partage', 'Partagé avec l\'équipe'], ['prive', 'Privé (ce téléphone)']], m.privacy || 'partage')}
   ${mine(m) ? '' : vopSlider(id)}
   <div class="row" style="margin-top:14px"><button class="btn pri" id="sOk">Enregistrer</button><button class="btn" id="sAdj">Ajuster la position</button><button class="btn" id="sX">Fermer</button>${delBtn(id)}</div>`;
-  sheet.classList.add('open');
+  sheet.classList.add('open'); sheet.dataset.panel = '';
   focusOn(L.latLngBounds([[0, 0], [m.w, 0], [0, m.h], [m.w, m.h]].map(([i, j]) => toLL(imgPt(m, i, j)))));
   $('fOp').oninput = () => { if (imgEls[id]) imgEls[id].style.opacity = (100 - $('fOp').value) / 100 * fadeF(id); };
   $('sOk').onclick = () => { m.name = val('fName').trim(); m.opacity = (100 - $('fOp').value) / 100; m.privacy = segVal('priv') || 'partage'; touch(m, 'image'); save(); closeSheet(); drawImages(); toast('Enregistré'); };
@@ -1944,7 +1944,7 @@ async function sync() {
   } finally {
     syncing = false;
     if (canStore) try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
-    if (changed) { drawImages(); if (!sheet.classList.contains('open')) draw(); else needDraw = true; }
+    if (changed) { drawImages(); if (!sheet.classList.contains('open') || sheet.dataset.panel) draw(); else needDraw = true; }
     if (sheet.dataset.panel === 'sync' && sheet.classList.contains('open')) { const sp = $('syncBox'); if (sp) { sp.outerHTML = syncPanel(); wireSyncPanel(); } }
   }
 }
@@ -1966,6 +1966,7 @@ function openSync() {
   sheet.classList.add('open'); sheet.dataset.panel = 'sync';
   $('sX').onclick = $('sX2').onclick = closeSheet;
   wireMe(); wireSyncPanel();
+  if (S.code) { nSent = 0; nRecv = 0; sync().then(() => { if (sheet.dataset.panel === 'sync') toast(syncErr || (nRecv ? nRecv + ' modification(s) reçue(s)' : 'Tout est à jour')); }); }
 }
 function wireMe() { const f = $('fMe'); if (f) f.onchange = () => { S.me = f.value.trim(); for (const x of S.items) if (!x.auteur) { x.auteur = S.me; touch(x, 'phenomene'); } for (const x of S.places) if (!x.auteur) { x.auteur = S.me; touch(x, 'lieu'); } save(); draw(); }; }
 function wireSyncPanel() {
@@ -1998,7 +1999,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796472661';
+const BUILD = '1796473272';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
