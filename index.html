@@ -862,6 +862,7 @@ const CATS = {
   dolmen:{n:'Dolmen',c:'#7a6a55',g:'point'},
   cromlech:{n:'Cromlech',c:'#c9b48a',g:'point'},
   arbre:{n:'Arbre maître',c:'#3c8d3a',g:'point'},
+  archange:{n:'Archange',c:'#f6e7a1',g:'point'},
   autre:{n:'Autre',c:'#c3ccd4',g:'point'}
 };
 const DEF_CAT = {point:'point',ligne:'hartmann',cercle:'cheminee',zone:'zone',vortex:'vortex'};
@@ -1988,7 +1989,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796467675';
+const BUILD = '1796467853';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
