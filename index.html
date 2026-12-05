@@ -1446,6 +1446,8 @@ $('bData').onclick = () => {
   <p class="note">Sans connexion ou hors équipe : envoyez vos relevés par mail ou WhatsApp, le destinataire touche « Importer ».</p>
   <div class="row"><button class="btn pri" id="xShare">Envoyer mes relevés</button><button class="btn" id="xImp2">Importer des relevés reçus</button></div>
   <h3>Exporter et sauvegarder</h3>
+  <label class="f">Quoi exporter ?</label>${seg('xScope', [['tout', 'Tout exporter'], ['rect', 'Sélection par rectangle']], S.xScope || 'tout')}
+  <p class="note" style="margin-top:6px">Avec « Sélection par rectangle », choisissez le format puis tracez un rectangle sur la carte (au doigt ou à la souris).</p>
   <label class="chk"><input type="checkbox" id="anon">Version anonymisée (sans les lieux privés ni leurs phénomènes, sans noms ni notes)</label>
   <div class="row"><button class="btn pri" id="xGeo">GeoJSON</button><button class="btn" id="xXlsx">Excel</button><button class="btn" id="xCsv">CSV</button><button class="btn" id="xImp">Importer…</button></div>
   <p class="note">Le GeoJSON s'ouvre dans QGIS, Google Earth ou map.geo.admin.ch. Gardez-en une copie : c'est aussi votre sauvegarde, à réimporter sur un autre appareil.${canStore ? '' : ' Ce navigateur ne garde pas les relevés : exportez avant de fermer.'}</p>
@@ -1461,13 +1463,45 @@ $('bData').onclick = () => {
   $('xShare').onclick = () => shareGeo($('anon').checked);
   $('xImp2').onclick = () => $('fileIn').click();
   sheet.querySelectorAll('[data-h]').forEach(c => c.onchange = () => { S.hide[c.dataset.h] = !c.checked; save(); draw(); drawImages(); });
-  $('xGeo').onclick = () => exportGeo($('anon').checked);
-  $('xCsv').onclick = () => exportCsv($('anon').checked);
-  $('xXlsx').onclick = () => exportCsv($('anon').checked, 'xlsx');
+  const xRun = f => { const anon = $('anon').checked; S.xScope = segVal('xScope') || 'tout'; save(); if (S.xScope === 'rect') { closeSheet(); rectSelect(f, anon); } else f(anon); };
+  $('xGeo').onclick = () => xRun(a => exportGeo(a));
+  $('xCsv').onclick = () => xRun(a => exportCsv(a));
+  $('xXlsx').onclick = () => xRun(a => exportCsv(a, 'xlsx'));
   $('xImp').onclick = () => $('fileIn').click();
   $('sX').onclick = closeSheet;
 };
+/* sélection par rectangle pour l'export */
+let selBounds = null;
+function rectSelect(run, anon) {
+  setMode(null);
+  const box = map.getContainer(), ov = document.createElement('div'), r = document.createElement('div'), hint = document.createElement('div');
+  ov.style.cssText = 'position:absolute;inset:0;z-index:950;touch-action:none;cursor:crosshair';
+  r.style.cssText = 'position:absolute;border:2px dashed #f3b23c;background:rgba(243,178,60,.15);display:none;pointer-events:none';
+  hint.className = 'hint'; hint.style.display = 'block';
+  hint.innerHTML = '<p>Tracez un rectangle sur la carte en glissant le doigt (ou la souris) d\'un coin à l\'autre.</p><div class="row"><button class="btn" id="rsX">Annuler</button></div>';
+  ov.appendChild(r); box.appendChild(ov); document.body.appendChild(hint);
+  const end = () => { ov.remove(); hint.remove(); };
+  hint.querySelector('#rsX').onclick = end;
+  let a = null;
+  const pt = e => { const b = box.getBoundingClientRect(); return L.point(e.clientX - b.left, e.clientY - b.top); };
+  const show = (p, q) => Object.assign(r.style, {display:'block', left:Math.min(p.x, q.x) + 'px', top:Math.min(p.y, q.y) + 'px', width:Math.abs(p.x - q.x) + 'px', height:Math.abs(p.y - q.y) + 'px'});
+  ov.onpointerdown = e => { e.preventDefault(); a = pt(e); ov.setPointerCapture(e.pointerId); show(a, a); };
+  ov.onpointermove = e => { if (a) show(a, pt(e)); };
+  ov.onpointerup = async e => {
+    if (!a) return; const b = pt(e), p0 = a; a = null;
+    if (Math.abs(b.x - p0.x) < 10 || Math.abs(b.y - p0.y) < 10) { r.style.display = 'none'; toast('Rectangle trop petit : glissez d\'un coin à l\'autre'); return; }
+    end();
+    selBounds = L.latLngBounds(map.containerPointToLatLng(p0), map.containerPointToLatLng(b));
+    const sel = selection(anon), n = sel.places.length + sel.items.length;
+    if (!n) { selBounds = null; toast('Aucun relevé dans ce rectangle'); return; }
+    try { await run(anon); toast(n + ' relevé(s) exporté(s)'); } finally { selBounds = null; }
+  };
+}
 function selection(anon) {
+  const s = selection0(anon); if (!selBounds) return s;
+  return {places:s.places.filter(p => selBounds.contains([p.lat, p.lng])), items:s.items.filter(i => (i.coords || []).some(c => selBounds.contains(c)))};
+}
+function selection0(anon) {
   if (!anon) return {places:S.places, items:S.items};
   const hidden = new Set(S.places.filter(p => p.privacy === 'prive').map(p => p.id));
   const places = S.places.filter(p => !hidden.has(p.id)).map(p => Object.assign({}, p, p.privacy === 'anon' ? {name:'Lieu ' + p.id.slice(-4), address:'', notes:''} : {}));
@@ -1999,7 +2033,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796473272';
+const BUILD = '1796473559';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
