@@ -1436,7 +1436,7 @@ $('bData').onclick = () => {
   <div class="row"><button class="btn pri" id="xShare">Envoyer mes relevés</button><button class="btn" id="xImp2">Importer des relevés reçus</button></div>
   <h3>Exporter et sauvegarder</h3>
   <label class="chk"><input type="checkbox" id="anon">Version anonymisée (sans les lieux privés ni leurs phénomènes, sans noms ni notes)</label>
-  <div class="row"><button class="btn pri" id="xGeo">GeoJSON</button><button class="btn" id="xCsv">CSV (tableur)</button><button class="btn" id="xImp">Importer…</button></div>
+  <div class="row"><button class="btn pri" id="xGeo">GeoJSON</button><button class="btn" id="xXlsx">Excel</button><button class="btn" id="xCsv">CSV</button><button class="btn" id="xImp">Importer…</button></div>
   <p class="note">Le GeoJSON s'ouvre dans QGIS, Google Earth ou map.geo.admin.ch. Gardez-en une copie : c'est aussi votre sauvegarde, à réimporter sur un autre appareil.${canStore ? '' : ' Ce navigateur ne garde pas les relevés : exportez avant de fermer.'}</p>
   <div class="row"><button class="btn" id="sX">Fermer</button>${isAdmin() ? '<button class="btn" id="xAdm">Administration</button>' : ''}</div>`;
   sheet.classList.add('open'); sheet.dataset.panel = 'data';
@@ -1452,6 +1452,7 @@ $('bData').onclick = () => {
   sheet.querySelectorAll('[data-h]').forEach(c => c.onchange = () => { S.hide[c.dataset.h] = !c.checked; save(); draw(); drawImages(); });
   $('xGeo').onclick = () => exportGeo($('anon').checked);
   $('xCsv').onclick = () => exportCsv($('anon').checked);
+  $('xXlsx').onclick = () => exportCsv($('anon').checked, 'xlsx');
   $('xImp').onclick = () => $('fileIn').click();
   $('sX').onclick = closeSheet;
 };
@@ -1499,6 +1500,34 @@ function toFeatures(sel) {
   }
   return f;
 }
+/* fichier Excel (.xlsx) minimal, sans bibliothèque : indépendant des réglages régionaux */
+function xlsx(rows) {
+  const x = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
+  const col = n => { let s = ''; for (n++; n; n = (n - 1) / 26 | 0) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s; };
+  const cell = (v, r, c) => { const ref = col(c) + (r + 1); if (v == null || v === '') return ''; if (r > 0 && typeof v !== 'string' ? isFinite(v) : r > 0 && /^-?\d+(\.\d+)?$/.test(v) && v.length < 15) return `<c r="${ref}"><v>${+v}</v></c>`; return `<c r="${ref}" t="inlineStr"${r === 0 ? ' s="1"' : ''}><is><t xml:space="preserve">${x(v)}</t></is></c>`; };
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData>${rows.map((r, i) => `<row r="${i + 1}">${r.map((v, j) => cell(v, i, j)).join('')}</row>`).join('')}</sheetData></worksheet>`;
+  const files = {
+    '[Content_Types].xml':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
+    '_rels/.rels':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    'xl/workbook.xml':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Relevés" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+    'xl/styles.xml':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>',
+    'xl/worksheets/sheet1.xml':sheet
+  };
+  // archive zip sans compression
+  const enc = new TextEncoder(), crcT = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = b => { let c = 0xFFFFFFFF; for (const v of b) c = crcT[(c ^ v) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const parts = [], cen = []; let off = 0;
+  for (const [name, txt] of Object.entries(files)) {
+    const nb = enc.encode(name), db = enc.encode(txt), c = crc(db);
+    const lh = new DataView(new ArrayBuffer(30)); [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x800, 2], [14, c, 4], [18, db.length, 4], [22, db.length, 4], [26, nb.length, 2]].forEach(([o, v, s]) => s === 4 ? lh.setUint32(o, v, true) : lh.setUint16(o, v, true));
+    const ch = new DataView(new ArrayBuffer(46)); [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x800, 2], [16, c, 4], [20, db.length, 4], [24, db.length, 4], [28, nb.length, 2], [42, off, 4]].forEach(([o, v, s]) => s === 4 ? ch.setUint32(o, v, true) : ch.setUint16(o, v, true));
+    parts.push(lh.buffer, nb, db); cen.push(ch.buffer, nb); off += 30 + nb.length + db.length;
+  }
+  const cl = cen.reduce((a, b) => a + (b.byteLength ?? b.length), 0), end = new DataView(new ArrayBuffer(22));
+  [[0, 0x06054b50, 4], [8, Object.keys(files).length, 2], [10, Object.keys(files).length, 2], [12, cl, 4], [16, off, 4]].forEach(([o, v, s]) => s === 4 ? end.setUint32(o, v, true) : end.setUint16(o, v, true));
+  return new Blob(parts.concat(cen, [end.buffer]));
+}
 function download(name, text, type) {
   try {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; document.body.appendChild(a); a.click();
@@ -1517,7 +1546,7 @@ async function shareGeo(anon) {
   download(name, text, 'application/json');
   toast('Fichier créé : joignez-le à un message');
 }
-async function exportCsv(anon) {
+async function exportCsv(anon, fmt) {
   const sel = selection(anon); await fillAltitudes(sel);
   const q = v => { const s = String(v ?? ''); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const rows = [['objet','categorie','nom','forme','latitude','longitude','rayon_m','largeur_m','bras','bras_azimut_deg','bras_longueur_m','polarite','couleur','remplissage','transparence_pct','couleur_vibratoire','avis_couleurs','avis_reseau','avis_polarite','altitude_m','azimut_deg','niveau','auteur','date','notes','geometrie_wkt']];
@@ -1527,6 +1556,7 @@ async function exportCsv(anon) {
     const wkt = i.geom === 'ligne' ? `LINESTRING(${xy.join(', ')})` : i.geom === 'zone' ? `POLYGON((${xy.concat([xy[0]]).join(', ')}))` : `POINT(${xy[0]})`;
     rows.push(['phénomène', CATS[i.cat].n, i.name, i.geom === 'cercle' ? 'cheminée' : i.geom, c[0].toFixed(7), c[1].toFixed(7), i.geom === 'cercle' ? i.radius : '', i.geom === 'ligne' ? i.width : '', i.geom === 'cercle' ? (i.arms | 0) : '', i.geom === 'cercle' && i.arms ? azDeg(i) : '', i.geom === 'cercle' && i.arms ? (+i.armLen || 0).toFixed(2) : '', isNet(i) ? (i.polarity === 'neg' ? 'négative' : 'positive') : '', i.color, i.geom === 'zone' ? (i.fill || i.color) : '', i.geom === 'zone' ? Math.round(100 - (i.fillOp ?? .25) * 100) : '', vibName(i.vib), avisTxt(i.id), isNet(i) ? kTxt(i.id, 'reseau', NETS) : '', isNet(i) ? kTxt(i.id, 'pol', POLV) : '', altPt(i) ? (altOf(i.coords[0]) ?? '') : '', lineAz(i) ?? '', isNet(i) ? (i.level || '') : '', i.auteur || '', i.date, i.notes, wkt]);
   }
+  if (fmt === 'xlsx') { download(`geobio-${stamp()}${anon ? '-anonyme' : ''}.xlsx`, xlsx(rows), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); return; }
   download(`geobio-${stamp()}${anon ? '-anonyme' : ''}.csv`, '﻿' + rows.map(r => r.map(q).join(';')).join('\r\n'), 'text/csv');
 }
 $('fileIn').onchange = async e => {
@@ -1958,7 +1988,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796467368';
+const BUILD = '1796467675';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
