@@ -997,7 +997,8 @@ function shapeOf(it, preview) {
   return L.marker(it.coords[0], {icon:icons.point(it)});
 }
 const mpp = () => 40075016.686 * Math.cos(map.getCenter().lat * Math.PI / 180) / Math.pow(2, map.getZoom() + 8);
-const lineWeight = it => it.width > 0 ? Math.max(3, it.width / mpp()) : 4;
+const LVW = [0, 2, 4, 6, 9, 12];
+const lineWeight = it => { const base = isNet(it) && it.level ? LVW[it.level] || 4 : 4; return it.width > 0 ? Math.max(base, it.width / mpp()) : base; };
 
 /* ---------- rendu ---------- */
 const group = L.layerGroup().addTo(map);
@@ -1172,7 +1173,8 @@ function readForm(it) {
   if (!VRANGE[it.cat]) it.vib = '';
   if (segVal('ipriv')) it.privacy = segVal('ipriv');
   if ($('fPlace')) { it.placeId = val('fPlace'); if (it.placeId) S.lastPlace = it.placeId; }
-  it.polarity = isNet(it) ? (segVal('pol') || it.polarity || 'pos') : ''; fixColor(it);
+  it.polarity = isNet(it) ? (segVal('pol') || it.polarity || 'pos') : '';
+  if (isNet(it)) it.level = +(segVal('niv') || it.level || 1); else delete it.level; fixColor(it);
   if (it.geom === 'ligne') it.width = Math.max(0, parseFloat(val('fW')) || 0);
   if (it.geom === 'zone') { it.fill = val('fFill') || it.color; it.fillOp = Math.round(100 - (+val('fTr') || 0)) / 100; }
   if (it.geom === 'cercle') { const r = parseFloat(val('fR')); if (r > 0) it.radius = r; it.arms = Math.max(0, Math.min(12, parseInt(val('fArms'), 10) || 0)); }
@@ -1199,7 +1201,7 @@ function openItem(id, work) {
   <label class="f">Nom (facultatif)<input id="fName" value="${esc(it.name)}"></label>
   <div class="cols"><label class="f" id="colBox">${it.geom === 'zone' ? 'Couleur du pourtour' : 'Couleur'}<input id="fCol" type="color" value="${esc(it.color)}"></label>${size || '<span></span>'}</div>
   <div id="vibBox"></div>
-  <div id="polBox"><label class="f">Polarité du réseau</label>${seg('pol', POL, it.polarity || 'pos')}<p class="note">Couleur fixée par le type de réseau.</p></div>
+  <div id="polBox"><label class="f">Niveau du réseau (épaisseur du trait)</label>${seg('niv', [['1','1'],['2','2'],['3','3'],['4','4'],['5','5']], String(it.level || 1))}<label class="f">Polarité du réseau</label>${seg('pol', POL, it.polarity || 'pos')}<p class="note">Couleur fixée par le type de réseau.</p></div>
   ${zfill}${arms}${vnote}
   ${id ? vopSlider(id) : ''}
   ${id ? '<div id="voteBox"></div>' : ''}
@@ -1222,8 +1224,9 @@ function openItem(id, work) {
   const preview = () => { temp.clearLayers(); const sh = shapeOf(it, true).addTo(temp); if (id) fadeLayer(sh, fadeF(id)); armUi(); if ($('trVal')) $('trVal').textContent = $('fTr').value + ' %'; };
   syncCat(); preview();
   requestAnimationFrame(() => { if (id && focusOn(itemBounds(it))) return; if (innerWidth >= 760) return; const c = centroid(it), pt = map.latLngToContainerPoint(c), free = innerHeight - sheet.offsetHeight, want = Math.max(70, free / 2 + 20); if (pt.y > free - 30 || pt.y < 60) map.panBy([0, pt.y - want], {animate:true}); });
-  sheet.oninput = e => { if (e.target.id === 'fVop' || !$("fCat") || !e.target.closest('label.f') || (orig && !canEdit(orig))) return; readForm(it); preview(); };
+  sheet.oninput = e => { if (e.target.id === 'fVop' || !$("fCat") || !e.target.closest('label.f') || (orig && !canEdit(orig))) return; setTimeout(() => { readForm(it); preview(); }, 0); };
   sheet.onchange = sheet.oninput;
+  $('polBox').onclick = e => { if (!e.target.closest('[data-seg=niv]') || (orig && !canEdit(orig))) return; setTimeout(() => { readForm(it); preview(); }, 0); };
   if ($('sTip')) $('sTip').onclick = () => { readForm(it); tipWork = {id, it}; sheet.classList.remove('open'); pending = null; $('hintTxt').textContent = "Touchez l'endroit où arrive la pointe d'un bras."; $('hintBtns').innerHTML = '<button class="btn" data-h="tipx">Retour à la fiche</button>'; $('hint').style.display = 'block'; };
   $('sOk').onclick = () => {
     readForm(it); it.maj = Date.now();
@@ -1492,7 +1495,7 @@ function toFeatures(sel) {
   for (const i of sel.items) {
     const ll = i.coords.map(c => [c[1], c[0]]);
     const geometry = i.geom === 'ligne' ? {type:'LineString', coordinates:ll} : i.geom === 'zone' ? {type:'Polygon', coordinates:[ll.concat([ll[0]])]} : {type:'Point', coordinates:ll[0]};
-    f.push({type:'Feature', geometry, properties:{objet:'phenomene', id:i.id, forme:i.geom, categorie:i.cat, categorie_nom:CATS[i.cat].n, nom:i.name, couleur:i.color, polarite:isNet(i) ? (i.polarity === 'neg' ? 'negative' : 'positive') : null, rayon_m:i.geom === 'cercle' ? i.radius : null, largeur_m:i.geom === 'ligne' ? i.width : null, bras:i.geom === 'cercle' ? (i.arms | 0) : null, bras_azimut_deg:i.geom === 'cercle' && i.arms ? azDeg(i) : null, bras_longueur_m:i.geom === 'cercle' && i.arms ? +(+i.armLen || 0).toFixed(2) : null, remplissage:i.geom === 'zone' ? (i.fill || i.color) : null, transparence_pct:i.geom === 'zone' ? Math.round(100 - (i.fillOp ?? .25) * 100) : null, couleur_vibratoire:vibName(i.vib) || null, avis_couleurs:avisTxt(i.id) || null, avis_reseau:isNet(i) ? kTxt(i.id, 'reseau', NETS) || null : null, avis_polarite:isNet(i) ? kTxt(i.id, 'pol', POLV) || null : null, altitude_m:altPt(i) ? altOf(i.coords[0]) : null, azimut_deg:lineAz(i), notes:i.notes, date:i.date, auteur:i.auteur || '', maj:i.maj || 0}});
+    f.push({type:'Feature', geometry, properties:{objet:'phenomene', id:i.id, forme:i.geom, categorie:i.cat, categorie_nom:CATS[i.cat].n, nom:i.name, couleur:i.color, polarite:isNet(i) ? (i.polarity === 'neg' ? 'negative' : 'positive') : null, rayon_m:i.geom === 'cercle' ? i.radius : null, largeur_m:i.geom === 'ligne' ? i.width : null, bras:i.geom === 'cercle' ? (i.arms | 0) : null, bras_azimut_deg:i.geom === 'cercle' && i.arms ? azDeg(i) : null, bras_longueur_m:i.geom === 'cercle' && i.arms ? +(+i.armLen || 0).toFixed(2) : null, remplissage:i.geom === 'zone' ? (i.fill || i.color) : null, transparence_pct:i.geom === 'zone' ? Math.round(100 - (i.fillOp ?? .25) * 100) : null, couleur_vibratoire:vibName(i.vib) || null, avis_couleurs:avisTxt(i.id) || null, avis_reseau:isNet(i) ? kTxt(i.id, 'reseau', NETS) || null : null, avis_polarite:isNet(i) ? kTxt(i.id, 'pol', POLV) || null : null, altitude_m:altPt(i) ? altOf(i.coords[0]) : null, azimut_deg:lineAz(i), niveau:isNet(i) ? (i.level || null) : null, notes:i.notes, date:i.date, auteur:i.auteur || '', maj:i.maj || 0}});
   }
   return f;
 }
@@ -1517,12 +1520,12 @@ async function shareGeo(anon) {
 async function exportCsv(anon) {
   const sel = selection(anon); await fillAltitudes(sel);
   const q = v => { const s = String(v ?? ''); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const rows = [['objet','categorie','nom','forme','latitude','longitude','rayon_m','largeur_m','bras','bras_azimut_deg','bras_longueur_m','polarite','couleur','remplissage','transparence_pct','couleur_vibratoire','avis_couleurs','avis_reseau','avis_polarite','altitude_m','azimut_deg','auteur','date','notes','geometrie_wkt']];
-  for (const p of sel.places) rows.push(['lieu', p.type, p.name, 'point', p.lat, p.lng, '', '', '', '', '', '', '', '', '', '', '', '', '', altOf([p.lat, p.lng]) ?? '', '', p.auteur || '', p.date, p.notes, `POINT(${p.lng} ${p.lat})`]);
+  const rows = [['objet','categorie','nom','forme','latitude','longitude','rayon_m','largeur_m','bras','bras_azimut_deg','bras_longueur_m','polarite','couleur','remplissage','transparence_pct','couleur_vibratoire','avis_couleurs','avis_reseau','avis_polarite','altitude_m','azimut_deg','niveau','auteur','date','notes','geometrie_wkt']];
+  for (const p of sel.places) rows.push(['lieu', p.type, p.name, 'point', p.lat, p.lng, '', '', '', '', '', '', '', '', '', '', '', '', '', altOf([p.lat, p.lng]) ?? '', '', '', p.auteur || '', p.date, p.notes, `POINT(${p.lng} ${p.lat})`]);
   for (const i of sel.items) {
     const c = centroid(i), xy = i.coords.map(p => p[1] + ' ' + p[0]);
     const wkt = i.geom === 'ligne' ? `LINESTRING(${xy.join(', ')})` : i.geom === 'zone' ? `POLYGON((${xy.concat([xy[0]]).join(', ')}))` : `POINT(${xy[0]})`;
-    rows.push(['phénomène', CATS[i.cat].n, i.name, i.geom === 'cercle' ? 'cheminée' : i.geom, c[0].toFixed(7), c[1].toFixed(7), i.geom === 'cercle' ? i.radius : '', i.geom === 'ligne' ? i.width : '', i.geom === 'cercle' ? (i.arms | 0) : '', i.geom === 'cercle' && i.arms ? azDeg(i) : '', i.geom === 'cercle' && i.arms ? (+i.armLen || 0).toFixed(2) : '', isNet(i) ? (i.polarity === 'neg' ? 'négative' : 'positive') : '', i.color, i.geom === 'zone' ? (i.fill || i.color) : '', i.geom === 'zone' ? Math.round(100 - (i.fillOp ?? .25) * 100) : '', vibName(i.vib), avisTxt(i.id), isNet(i) ? kTxt(i.id, 'reseau', NETS) : '', isNet(i) ? kTxt(i.id, 'pol', POLV) : '', altPt(i) ? (altOf(i.coords[0]) ?? '') : '', lineAz(i) ?? '', i.auteur || '', i.date, i.notes, wkt]);
+    rows.push(['phénomène', CATS[i.cat].n, i.name, i.geom === 'cercle' ? 'cheminée' : i.geom, c[0].toFixed(7), c[1].toFixed(7), i.geom === 'cercle' ? i.radius : '', i.geom === 'ligne' ? i.width : '', i.geom === 'cercle' ? (i.arms | 0) : '', i.geom === 'cercle' && i.arms ? azDeg(i) : '', i.geom === 'cercle' && i.arms ? (+i.armLen || 0).toFixed(2) : '', isNet(i) ? (i.polarity === 'neg' ? 'négative' : 'positive') : '', i.color, i.geom === 'zone' ? (i.fill || i.color) : '', i.geom === 'zone' ? Math.round(100 - (i.fillOp ?? .25) * 100) : '', vibName(i.vib), avisTxt(i.id), isNet(i) ? kTxt(i.id, 'reseau', NETS) : '', isNet(i) ? kTxt(i.id, 'pol', POLV) : '', altPt(i) ? (altOf(i.coords[0]) ?? '') : '', lineAz(i) ?? '', isNet(i) ? (i.level || '') : '', i.auteur || '', i.date, i.notes, wkt]);
   }
   download(`geobio-${stamp()}${anon ? '-anonyme' : ''}.csv`, '﻿' + rows.map(r => r.map(q).join(';')).join('\r\n'), 'text/csv');
 }
@@ -1955,7 +1958,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796467200';
+const BUILD = '1796467368';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
