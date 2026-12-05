@@ -876,6 +876,7 @@ const POL = [['pos','Positive (trait plein)'],['neg','Négative (traitillé)']];
 const isNet = it => !!(CATS[it.cat] || {}).net;
 const fixColor = it => { if (isNet(it)) it.color = CATS[it.cat].c; return it; };
 const catsFor = (g, cur) => Object.entries(CATS).filter(([k, c]) => c.g === g || (g === 'ligne' && k === 'autre') || k === cur);
+const withAdm = (opts, cur) => isAdmin() || cur === 'admin' ? opts.concat([['admin', 'Admins seulement']]) : opts;
 const PRIV = [['partage','Partagé avec l\'équipe'],['anon','Partagé sans nom ni adresse'],['prive','Privé (cet appareil seulement)']];
 const LTYPE = ['Maison','Appartement','Terrain','Bureau / commerce','Lieu public','Autre'];
 
@@ -1072,7 +1073,7 @@ function tipFor(it) {
   let s = `<b>${esc(t)}</b>`;
   if (it.name) s += '<br>' + esc(it.name);
   if (it.vib) s += '<br>Couleur vibratoire : ' + esc(vibName(it.vib));
-  if (it.auteur) s += `<br><small>Relevé par ${esc(it.auteur)}</small>`;
+  if (it.auteur) s += `<br><small>Relevé par ${esc(it.auteur)}${it.privacy === 'admin' ? ' · Admins seulement' : ''}</small>`;
   return s;
 }
 function draw() {
@@ -1196,7 +1197,7 @@ function openPlace(id, coords) {
   <label class="f">Description, observations<textarea id="fNotes">${esc(p.notes)}</textarea></label>
   ${id ? vopSlider(id) : ''}
   ${dateLine(p)}
-  <label class="f">Confidentialité</label>${seg('priv', PRIV, p.privacy)}
+  <label class="f">Confidentialité</label>${seg('priv', withAdm(PRIV, p.privacy), p.privacy)}
   <p class="note">Un lieu privé n'est jamais envoyé : il n'apparaît que sur l'appareil où vous l'avez créé.</p>
   <div class="row" style="margin-top:14px"><button class="btn pri" id="sOk">Enregistrer</button><button class="btn" id="sX">Fermer</button>${delBtn(id)}</div>`;
   sheet.classList.add('open'); sheet.dataset.panel = ''; if (id) focusOn(L.latLng(p.lat, p.lng).toBounds(60));
@@ -1248,7 +1249,7 @@ function openItem(id, work) {
   const vnote = it.geom === 'vortex' ? '<p class="note">Spirale à 3 spires de 2,40 m, 6,40 m et 13 m de rayon, à l\'échelle réelle.</p>' : '';
   const geomN = {point:'Point', ligne:'Ligne', cercle:'Cheminée', zone:'Zone', vortex:'Vortex'}[it.geom];
   sheet.innerHTML = `<h2>${id ? esc(it.name || CATS[it.cat].n) : 'Nouveau phénomène'} <small style="color:var(--mute);font-size:14px;font-weight:400">${geomN}</small></h2>
-  ${!orig || mine(orig) ? `<label class="f">Partage</label>${seg('ipriv', [['partage', 'Partagé avec l\'équipe'], ['prive', 'Privé (cet appareil seulement)']], it.privacy || 'partage')}` : ''}
+  ${!orig || mine(orig) ? `<label class="f">Partage</label>${seg('ipriv', withAdm([['partage', 'Partagé avec l\'équipe'], ['prive', 'Privé (cet appareil seulement)']], it.privacy), it.privacy || 'partage')}` : ''}
   <label class="f">Catégorie<select id="fCat">${cats}</select></label>
   <label class="f">Nom (facultatif)<input id="fName" value="${esc(it.name)}"></label>
   <div class="cols"><label class="f" id="colBox">${it.geom === 'zone' ? 'Couleur du pourtour' : 'Couleur'}<input id="fCol" type="color" value="${esc(it.color)}"></label>${size || '<span></span>'}</div>
@@ -1296,7 +1297,7 @@ function openItem(id, work) {
     if (orig) Object.assign(orig, it); else { it.id = uid(); S.items.push(it); tgt = it; }
     if (!tgt.auteur) tgt.auteur = S.me;
     touch(tgt, 'phenomene');
-    save(); closeSheet(); draw(); toast(tgt.privacy === 'prive' ? 'Enregistré en privé, sur cet appareil seulement' : 'Phénomène enregistré');
+    save(); closeSheet(); draw(); toast(tgt.privacy === 'prive' ? 'Enregistré en privé, sur cet appareil seulement' : tgt.privacy === 'admin' ? 'Enregistré, visible des Admins seulement' : 'Phénomène enregistré');
   };
   $('sX').onclick = closeSheet;
   if (orig) readOnly(orig);
@@ -1931,7 +1932,7 @@ function openImage(id) {
   sheet.innerHTML = `<h2>${esc(m.name || 'Relevé en image')}</h2>
   <label class="f">Nom<input id="fName" value="${esc(m.name)}"></label>
   <label class="f">Transparence<input type="range" id="fOp" min="0" max="95" step="5" value="${Math.round(100 - (m.opacity ?? 0.75) * 100)}"></label>
-  <label class="f">Partage</label>${seg('priv', [['partage', 'Partagé avec l\'équipe'], ['prive', 'Privé (ce téléphone)']], m.privacy || 'partage')}
+  <label class="f">Partage</label>${seg('priv', withAdm([['partage', 'Partagé avec l\'équipe'], ['prive', 'Privé (ce téléphone)']], m.privacy), m.privacy || 'partage')}
   ${mine(m) ? '' : vopSlider(id)}
   <div class="row" style="margin-top:14px"><button class="btn pri" id="sOk">Enregistrer</button><button class="btn" id="sAdj">Ajuster la position</button><button class="btn" id="sX">Fermer</button>${delBtn(id)}</div>`;
   sheet.classList.add('open'); sheet.dataset.panel = '';
@@ -1954,7 +1955,7 @@ async function applyImage(r) {
   if (typeof d.src !== 'string' || !/^data:image\/(webp|png|jpeg);base64,/.test(d.src)) return false;
   if (!(d.w > 0 && d.h > 0) || !Array.isArray(d.c) || !Array.isArray(d.ux) || !Array.isArray(d.uy)) return false;
   await idb.set(r.id, d.src);
-  const m = {id:r.id, name:String(d.name || ''), w:+d.w, h:+d.h, c:d.c.map(Number), ux:d.ux.map(Number), uy:d.uy.map(Number), opacity:+d.opacity || 0.75, privacy:'partage', auteur:r.auteur, maj:r.maj};
+  const m = {id:r.id, name:String(d.name || ''), w:+d.w, h:+d.h, c:d.c.map(Number), ux:d.ux.map(Number), uy:d.uy.map(Number), opacity:+d.opacity || 0.75, privacy:d.privacy === 'admin' ? 'admin' : 'partage', auteur:r.auteur, maj:r.maj};
   if (i >= 0) S.images[i] = m; else S.images.push(m);
   if (imgEls[r.id]) { imgEls[r.id].remove(); delete imgEls[r.id]; }
   return true;
@@ -2019,12 +2020,13 @@ async function sync() {
   if (!navigator.onLine) { setDot(Object.keys(S.dirty).length ? 'wait' : ''); return; }
   syncing = true; let changed = false; const initial = S.since.startsWith('1970');
   try {
-    if (dbVersion < 2) { try { dbVersion = await rpc('geobio_version', {}); } catch (e) { if (e.message === 'http 404') dbVersion = 1; else throw e; } }
+    if (dbVersion < 5) { try { dbVersion = await rpc('geobio_version', {}); } catch (e) { if (e.message === 'http 404') dbVersion = 1; else throw e; } }
     if (!roleOk) { try { const r = await rpc('geobio_role', {p_code:S.code}); if (r === null) throw new Error('code'); S.role = r; } catch (e) { if (e.message === 'http 404') S.role = 'acteur'; else throw e; } roleOk = true; applyRole(); }
     let ids = Object.keys(S.dirty);
     if (isUser()) ids = ids.filter(id => S.dirty[id] === 'avis');
     if (dbVersion < 2) ids = ids.filter(id => !/image$/.test(S.dirty[id]));
     if (dbVersion < 3) ids = ids.filter(id => S.dirty[id] !== 'avis');
+    if (dbVersion < 5) ids = ids.filter(id => !(S.items.concat(S.places, S.images).find(x => x.id === id) || {}).privacy?.startsWith('admin'));
     let batch = [], size = 0;
     const flush = async () => { if (batch.length) { await rpc('geobio_ecrire', {p_code:S.code, p_rows:batch.map(b => b.row)}); nSent += batch.filter(b => !b.row.supprime).length; } batch.forEach(b => { if (S.dirty[b.id] === b.kind) delete S.dirty[b.id]; }); batch = []; size = 0; };
     for (const id of ids) {
@@ -2051,7 +2053,7 @@ async function sync() {
     if (sheet.dataset.panel === 'sync' && sheet.classList.contains('open')) { const sp = $('syncBox'); if (sp) { sp.outerHTML = syncPanel(); wireSyncPanel(); } }
   }
 }
-function roleLine() { return S.code ? `<p class="note">Niveau d'accès : <b>${ROLE_N[S.role] || '…'}</b>${isUser() ? ' (consulter et donner son avis de couleur)' : S.role === 'acteur' ? ' (ajouter et modifier ses propres relevés)' : isAdmin() ? ' (contrôle complet)' : ''}.</p>` : ''; }
+function roleLine() { return S.code ? `${isAdmin() && dbVersion && dbVersion < 5 ? '<p class="note"><b style="color:var(--bad)">Les objets « Admins seulement » restent sur cet appareil tant que la base n\'est pas mise à jour (supabase-admins-seulement.sql).</b></p>' : ''}<p class="note">Niveau d'accès : <b>${ROLE_N[S.role] || '…'}</b>${isUser() ? ' (consulter et donner son avis de couleur)' : S.role === 'acteur' ? ' (ajouter et modifier ses propres relevés)' : isAdmin() ? ' (contrôle complet)' : ''}.</p>` : ''; }
 function syncPanel() {
   if (!ONLINE) return '<div id="syncBox"><p class="note">Partage en ligne non configuré.</p></div>';
   const codeForm = (lbl, btn) => `<label class="f">${lbl}<input id="fCode" autocomplete="off" autocapitalize="off"></label><div class="row" style="margin-top:8px"><button class="btn pri" id="xJoin">${btn}</button></div>`;
@@ -2102,7 +2104,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796479845';
+const BUILD = '1796480252';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
