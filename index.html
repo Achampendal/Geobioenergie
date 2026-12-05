@@ -746,6 +746,8 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .vgrid button{height:44px;border-radius:10px;border:2px solid var(--line);font-size:11px;color:#111;padding:0;display:flex;align-items:flex-end;justify-content:center;padding-bottom:2px}
 .pgrp{border-bottom:1px solid var(--line)}.pgrp>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:10px 0}.pgrp>summary::-webkit-details-marker{display:none}.pgrp>summary::before{content:'▸';width:1em}.pgrp[open]>summary::before{content:'▾'}.pgrp>summary>span{flex:1;display:flex;flex-direction:column;font-weight:600}.pgrp>summary small{font-weight:400;color:var(--mute);font-size:13px}.pgrp>summary b{min-width:2em;text-align:center;border-radius:10px;background:var(--line);padding:2px 6px;font-size:13px}.pgrp .list{padding-left:14px}
 .leaflet-tooltip{font-size:13px;line-height:1.35}.leaflet-tooltip small{color:#555}
+.nb{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#e02424;color:#fff;font:700 12px/20px system-ui;display:none}
+.nrow{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:10px;margin:6px 0;border-radius:12px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit}.nrow small{display:block;color:var(--mute)}
 .kpis{clear:both;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}.kpis div{border:1px solid var(--line);border-radius:12px;padding:10px}.kpis b{display:block;font-size:24px}.kpis span{font-size:13px;color:var(--mute)}
 .vgrid.vib{grid-template-columns:repeat(4,minmax(0,1fr))}
 .vgrid.vib button{font-size:12px;font-weight:600;text-shadow:0 0 3px rgba(255,255,255,.7)}
@@ -798,6 +800,7 @@ details.fold[open]{padding-bottom:10px}
   <button class="ib" id="bOut" aria-label="Zoom arrière">−</button>
   <button class="ib" id="bRes" aria-label="Ressources" title="Ressources"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2Zm0 0a2 2 0 0 0 2 2h13"/><path d="M8 7h7M8 11h5"/></svg></button>
   <button class="ib" id="bSync" aria-label="Synchronisation" title="Synchronisation" style="position:relative"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 21v-5h-5"/></svg><span class="sd" id="sd"></span></button>
+  <button class="ib" id="bNews" aria-label="Nouveautés" title="Nouveautés de l'équipe" style="position:relative;display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="nb" id="nb"></span></button>
 </div>
 
 <div class="warn" id="warn"></div>
@@ -916,7 +919,42 @@ const ROLE_N = {utilisateur:'Utilisateur', acteur:'Acteur', admin:'Administrateu
 const isUser = () => !!S.code && S.role === 'utilisateur';
 const isAdmin = () => !!S.code && S.role === 'admin';
 const canEdit = x => !isUser() && (mine(x) || isAdmin());
+/* nouveautés des autres, pour les administrateurs */
+if (!Array.isArray(S.news)) S.news = [];
+const NEWS_K = {lieu:'Lieu', image:'Relevé en image'};
+function newsNote(r, isNew) {
+  if (!isAdmin() || r.supprime || !['lieu', 'phenomene', 'image'].includes(r.objet)) return;
+  if (S.me && geoNom(r.auteur) === geoNom(S.me)) return;
+  S.news = S.news.filter(n => n.id !== r.id);
+  S.news.push({id:r.id, objet:r.objet, auteur:r.auteur || '', quand:r.maj || Date.now(), nouveau:!!isNew});
+  if (S.news.length > 200) S.news = S.news.slice(-200);
+}
+const geoNom = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+function newsBadge() {
+  const b = $('bNews'); if (!b) return;
+  S.news = S.news.filter(n => S.places.some(x => x.id === n.id) || S.items.some(x => x.id === n.id) || S.images.some(x => x.id === n.id));
+  b.style.display = isAdmin() ? '' : 'none';
+  const nb = $('nb'); nb.textContent = S.news.length > 99 ? '99+' : S.news.length; nb.style.display = S.news.length ? 'block' : 'none';
+}
+function newsLabel(n) {
+  if (n.objet !== 'phenomene') { const o = n.objet === 'lieu' ? S.places.find(x => x.id === n.id) : S.images.find(x => x.id === n.id); return (NEWS_K[n.objet] || '') + (o && o.name ? ' « ' + o.name + ' »' : ''); }
+  const it = S.items.find(x => x.id === n.id); if (!it) return 'Phénomène';
+  return (it.cat === 'cheminee' ? 'CCT' : (CATS[it.cat] || {n:'Phénomène'}).n) + (it.name ? ' « ' + it.name + ' »' : '');
+}
+function openNews() {
+  setMode(null); newsBadge();
+  const list = S.news.slice().sort((a, b) => b.quand - a.quand);
+  const when = t => new Date(t).toLocaleString('fr-CH', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
+  sheet.innerHTML = `<button class="xtop" id="sX2" aria-label="Fermer">×</button><h2>Nouveautés de l'équipe</h2>
+  ${list.length ? `<p class="note">Touchez une ligne pour aller voir sur la carte.</p>` + list.map(n => `<button class="nrow" data-n="${esc(n.id)}"><span><b>${esc(newsLabel(n))}</b><small>${n.nouveau ? 'Ajouté' : 'Modifié'} par ${esc(n.auteur || '?')}, le ${when(n.quand)}</small></span></button>`).join('') : '<p class="note">Rien de nouveau depuis votre dernière visite.</p>'}
+  <div class="row" style="margin-top:14px">${list.length ? '<button class="btn pri" id="nAll">Tout marquer comme vu</button>' : ''}<button class="btn" id="sX">Fermer</button></div>`;
+  sheet.classList.add('open'); sheet.dataset.panel = 'news';
+  $('sX').onclick = $('sX2').onclick = closeSheet;
+  if ($('nAll')) $('nAll').onclick = () => { S.news = []; save(); newsBadge(); closeSheet(); };
+  sheet.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { const id = b.dataset.n; S.news = S.news.filter(n => n.id !== id); save(); newsBadge(); closeSheet(); geobioOpen(id); });
+}
 function applyRole() {
+  newsBadge();
   $('tools').style.display = isUser() ? 'none' : '';
   if (isUser() && mode) setMode(null);
 }
@@ -1338,6 +1376,7 @@ async function openRes() {
 }
 $('bRes').onclick = openRes;
 $('bSync').onclick = openSync;
+$('bNews').onclick = openNews;
 
 /* ---------- administration : statistiques de la communauté ---------- */
 let presSent = '';
@@ -1967,7 +2006,7 @@ function applyRow(r) {
 async function sync() {
   if (!ONLINE || !S.code || syncing) return;
   if (!navigator.onLine) { setDot(Object.keys(S.dirty).length ? 'wait' : ''); return; }
-  syncing = true; let changed = false;
+  syncing = true; let changed = false; const initial = S.since.startsWith('1970');
   try {
     if (dbVersion < 2) { try { dbVersion = await rpc('geobio_version', {}); } catch (e) { if (e.message === 'http 404') dbVersion = 1; else throw e; } }
     if (!roleOk) { try { const r = await rpc('geobio_role', {p_code:S.code}); if (r === null) throw new Error('code'); S.role = r; } catch (e) { if (e.message === 'http 404') S.role = 'acteur'; else throw e; } roleOk = true; applyRole(); }
@@ -1987,7 +2026,7 @@ async function sync() {
     await flush();
     for (let n = 0; n < 200; n++) {
       const rows = await rpc('geobio_lire', {p_code:S.code, p_depuis:S.since});
-      for (const r of rows) { if (await applyRow(r)) { changed = true; if (!r.supprime) nRecv++; } S.since = r.recu; }
+      for (const r of rows) { const had = !initial && (S.places.some(x => x.id === r.id) || S.items.some(x => x.id === r.id) || S.images.some(x => x.id === r.id)); if (await applyRow(r)) { changed = true; if (!r.supprime) nRecv++; if (!initial) newsNote(r, !had); } S.since = r.recu; }
       if (rows.length < 300) break;
     }
     syncErr = ''; lastOk = Date.now(); if (!RES && !resTried) { resTried = true; loadRes().catch(() => {}); } presence(); setDot(Object.keys(S.dirty).length ? 'wait' : 'ok');
@@ -1996,6 +2035,7 @@ async function sync() {
   } finally {
     syncing = false;
     if (canStore) try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+    newsBadge();
     if (changed) { drawImages(); if (!sheet.classList.contains('open') || sheet.dataset.panel) draw(); else needDraw = true; }
     if (sheet.dataset.panel === 'sync' && sheet.classList.contains('open')) { const sp = $('syncBox'); if (sp) { sp.outerHTML = syncPanel(); wireSyncPanel(); } }
   }
@@ -2051,7 +2091,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796474757';
+const BUILD = '1796477056';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
