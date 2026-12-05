@@ -898,9 +898,14 @@ const vibFor = cat => { const r = VRANGE[cat]; return r ? VIB.slice(vibIdx(r[0])
 const vibName = k => (VIB.find(v => v[0] === k) || [])[1] || '';
 const VCOL_OLD = [['rouge','Rouge','#e02424'],['orange','Orange','#ff8a1f'],['jaune','Jaune','#f2d21b'],['vert','Vert','#2e9e44'],['bleu','Bleu','#1e5fe0'],['indigo','Indigo','#4b2bb3'],['violet','Violet','#9b4dff'],['rose','Rose','#ff6fb5'],['blanc','Blanc','#ffffff'],['gris','Gris','#9aa1a8'],['noir','Noir','#1a1a1a'],['marron','Marron','#8b5a2b']];
 const voterKey = () => (S.me || '').trim().toLowerCase().replace(/\s+/g, ' ');
-const voteId = itemId => 'avis:' + itemId + ':' + voterKey();
+const voteId = (itemId, k) => 'avis:' + itemId + ':' + (k ? k + ':' : '') + voterKey();
 const VCOL = VIB.concat(VCOL_OLD.filter(c => !VIB.some(v => v[0] === c[0])));
-const votesFor = itemId => Object.values(S.votes).filter(v => v.item === itemId && v.color && VCOL.some(c => c[0] === v.color));
+const votesFor = itemId => Object.values(S.votes).filter(v => v.item === itemId && !v.k && v.color && VCOL.some(c => c[0] === v.color));
+const NETS = Object.entries(CATS).filter(([k, c]) => c.net).map(([k, c]) => [k, c.n.replace('Réseau ', ''), c.c]);
+const POLV = [['pos', 'Positive', '#2e9e44'], ['neg', 'Négative', '#c2162e']];
+const kVotes = (itemId, k) => Object.values(S.votes).filter(v => v.item === itemId && v.k === k && v.color);
+const kSummary = (itemId, k) => { const n = {}; for (const v of kVotes(itemId, k)) n[v.color] = (n[v.color] || 0) + 1; return n; };
+const kTxt = (itemId, k, list) => { const s = kSummary(itemId, k); return list.filter(c => s[c[0]]).sort((a, b) => s[b[0]] - s[a[0]]).map(c => c[1].toLowerCase() + ' ' + s[c[0]]).join(', '); };
 function voteSummary(itemId) { const n = {}; for (const v of votesFor(itemId)) n[v.color] = (n[v.color] || 0) + 1; return n; }
 if (typeof S.since !== 'string') S.since = '1970-01-01T00:00:00Z';
 if (typeof S.code !== 'string') S.code = '';
@@ -1197,7 +1202,7 @@ function openItem(id, work) {
   <div id="polBox"><label class="f">Polarité du réseau</label>${seg('pol', POL, it.polarity || 'pos')}<p class="note">Couleur fixée par le type de réseau.</p></div>
   ${zfill}${arms}${vnote}
   ${id ? vopSlider(id) : ''}
-  ${id && !isNet(it) ? '<div id="voteBox"></div>' : ''}
+  ${id ? '<div id="voteBox"></div>' : ''}
   <label class="f">Notes, méthode de détection<textarea id="fNotes">${esc(it.notes)}</textarea></label>
   ${dateLine(it)}
   ${it.auteur ? `<p class="note">Relevé par ${esc(it.auteur)}</p>` : ''}
@@ -1235,7 +1240,30 @@ function openItem(id, work) {
   wireDel(() => { S.items = S.items.filter(x => x.id !== id); tomb(id, 'phenomene'); save(); closeSheet(); draw(); toast('Phénomène supprimé'); });
 }
 
+function renderNetVotes(it) {
+  const box = $('voteBox'); if (!box) return;
+  const grp = (k, title, list, orig) => {
+    const my = (S.votes[voteId(it.id, k)] || {}).color, all = kVotes(it.id, k), total = all.length, sum = kSummary(it.id, k);
+    const canSee = !!my || isAdmin() || (S.me && it.auteur === S.me);
+    return `<h3>${title}</h3><p class="note">Relevé par ${esc(it.auteur || 'son auteur')} : <b>${esc(orig)}</b>.</p>
+    <div class="vgrid vib">${list.map(([v, n, c]) => `<button type="button" data-k="${k}" data-v="${v}" class="${v === my ? 'on' : ''} dk" style="background:${c}">${n}</button>`).join('')}</div>
+    ${canSee ? (total ? `<p class="note">Avis de ${total} personne${total > 1 ? 's' : ''}</p>` + list.filter(c => sum[c[0]]).sort((a, b) => sum[b[0]] - sum[a[0]]).map(([v, n, c]) => `<div class="vbar"><span>${n}</span><span><i style="width:${Math.max(4, Math.round(sum[v] / total * 100))}%;background:${c}"></i></span><b>${sum[v]} · ${Math.round(sum[v] / total * 100)} %</b></div>`).join('') : '<p class="note">Aucun avis pour l\'instant.</p>')
+      : `<p class="note">${total ? total + ' avis déjà donné' + (total > 1 ? 's' : '') + '. ' : ''}Les résultats s'affichent une fois votre propre avis donné.</p>`}`;
+  };
+  box.innerHTML = `<p class="note" style="margin-top:12px">Votre avis : touchez votre choix, touchez-le à nouveau pour le retirer. Le relevé d'origine n'est jamais modifié.</p>`
+    + grp('reseau', 'Quel réseau selon vous ?', NETS, CATS[it.cat].n.replace('Réseau ', ''))
+    + grp('pol', 'Quelle polarité selon vous ?', POLV, it.polarity === 'neg' ? 'Négative' : 'Positive');
+  box.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
+    if (!S.me) { toast('Indiquez d\'abord votre nom (bouton Synchronisation)'); return; }
+    const k = b.dataset.k, vid = voteId(it.id, k), cur = S.votes[vid];
+    const color = cur && cur.color === b.dataset.v ? '' : b.dataset.v;
+    S.votes[vid] = {id:vid, item:it.id, k, color, name:S.me, maj:Date.now()};
+    S.dirty[vid] = 'avis'; save(); renderNetVotes(it);
+    toast(color ? 'Avis enregistré' : 'Avis retiré');
+  });
+}
 function renderVotes(it) {
+  if (isNet(it)) return renderNetVotes(it);
   const box = $('voteBox'); if (!box) return;
   const mineV = S.votes[voteId(it.id)], my = mineV && mineV.color, all = votesFor(it.id), total = all.length;
   const canSee = !!my || isAdmin() || (S.me && it.auteur && it.auteur === S.me);
@@ -1434,12 +1462,37 @@ function selection(anon) {
 const azDeg = i => Math.round(((90 - (+i.armAz || 0) * 180 / Math.PI) % 360 + 360) % 360);
 const avisTxt = id => { const s = voteSummary(id); return VCOL.filter(c => s[c[0]]).sort((a, b) => s[b[0]] - s[a[0]]).map(c => c[1].toLowerCase() + ' ' + s[c[0]]).join(', '); };
 const lab = (arr, v) => (arr.find(a => a[0] === v) || [,''])[1];
+const lineAz = i => { if (i.geom !== 'ligne' || i.coords.length < 2) return null; const a = i.coords[0], b = i.coords[i.coords.length - 1], d = dxy(a, b); return Math.round(((Math.atan2(d[0], d[1]) * 180 / Math.PI) % 180 + 180) % 180); };
+const altPt = i => i.geom === 'point' || i.geom === 'vortex' || i.geom === 'cercle';
+const altKey = c => (+c[0]).toFixed(6) + ',' + (+c[1]).toFixed(6);
+const altOf = c => { const v = (S.altC || {})[altKey(c)]; return v == null ? null : v; };
+const toLV95 = (la, lo) => { const f = (la * 3600 - 169028.66) / 1e4, l = (lo * 3600 - 26782.5) / 1e4; return [2600072.37 + 211455.93 * l - 10938.51 * l * f - 0.36 * l * f * f - 44.54 * l ** 3, 1200147.07 + 308807.95 * f + 3745.25 * l * l + 76.63 * f * f - 194.56 * l * l * f + 119.79 * f ** 3]; };
+async function fillAltitudes(sel) {
+  if (!S.altC) S.altC = {};
+  const pts = sel.places.map(p => [p.lat, p.lng]).concat(sel.items.filter(altPt).map(i => i.coords[0])).filter(c => altOf(c) == null);
+  if (!pts.length || !navigator.onLine) return;
+  toast('Calcul des altitudes…');
+  const set = (c, v) => { if (isFinite(v) && v > -500) S.altC[altKey(c)] = Math.round(v * 10) / 10; };
+  const tmo = (u, ms = 8000) => { const a = new AbortController(); setTimeout(() => a.abort(), ms); return fetch(u, {signal:a.signal}).then(r => r.ok ? r.json() : null).catch(() => null); };
+  // Suisse : swisstopo (modèle précis)
+  await Promise.all(pts.filter(c => CH.contains(c)).slice(0, 200).map(async c => { const [e, n] = toLV95(c[0], c[1]); const r = await tmo(`https://api3.geo.admin.ch/rest/services/height?easting=${e.toFixed(1)}&northing=${n.toFixed(1)}&sr=2056`); if (r && r.height != null) set(c, +r.height); }));
+  // France et pays voisins : IGN ; ailleurs : Open-Meteo
+  for (let k = 0; k < 3; k++) {
+    const rest = pts.filter(c => altOf(c) == null); if (!rest.length) break;
+    for (let s = 0; s < rest.length; s += 100) {
+      const part = rest.slice(s, s + 100);
+      if (k === 0) { const r = await tmo(`https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json?lon=${part.map(c => c[1]).join('|')}&lat=${part.map(c => c[0]).join('|')}&resource=ign_rge_alti_wld&zonly=true`); if (r && r.elevations) part.forEach((c, j) => set(c, r.elevations[j])); }
+      else { const r = await tmo(`https://api.open-meteo.com/v1/elevation?latitude=${part.map(c => c[0]).join(',')}&longitude=${part.map(c => c[1]).join(',')}`); if (r && r.elevation) part.forEach((c, j) => set(c, r.elevation[j])); else await new Promise(ok => setTimeout(ok, 1500)); }
+    }
+  }
+  save();
+}
 function toFeatures(sel) {
-  const f = sel.places.map(p => ({type:'Feature', geometry:{type:'Point', coordinates:[p.lng, p.lat]}, properties:{objet:'lieu', id:p.id, nom:p.name, type_lieu:p.type, adresse:p.address, notes:p.notes, date:p.date, confidentialite:p.privacy, auteur:p.auteur || '', maj:p.maj || 0}}));
+  const f = sel.places.map(p => ({type:'Feature', geometry:{type:'Point', coordinates:[p.lng, p.lat]}, properties:{objet:'lieu', id:p.id, nom:p.name, altitude_m:altOf([p.lat, p.lng]), type_lieu:p.type, adresse:p.address, notes:p.notes, date:p.date, confidentialite:p.privacy, auteur:p.auteur || '', maj:p.maj || 0}}));
   for (const i of sel.items) {
     const ll = i.coords.map(c => [c[1], c[0]]);
     const geometry = i.geom === 'ligne' ? {type:'LineString', coordinates:ll} : i.geom === 'zone' ? {type:'Polygon', coordinates:[ll.concat([ll[0]])]} : {type:'Point', coordinates:ll[0]};
-    f.push({type:'Feature', geometry, properties:{objet:'phenomene', id:i.id, forme:i.geom, categorie:i.cat, categorie_nom:CATS[i.cat].n, nom:i.name, couleur:i.color, polarite:isNet(i) ? (i.polarity === 'neg' ? 'negative' : 'positive') : null, rayon_m:i.geom === 'cercle' ? i.radius : null, largeur_m:i.geom === 'ligne' ? i.width : null, bras:i.geom === 'cercle' ? (i.arms | 0) : null, bras_azimut_deg:i.geom === 'cercle' && i.arms ? azDeg(i) : null, bras_longueur_m:i.geom === 'cercle' && i.arms ? +(+i.armLen || 0).toFixed(2) : null, remplissage:i.geom === 'zone' ? (i.fill || i.color) : null, transparence_pct:i.geom === 'zone' ? Math.round(100 - (i.fillOp ?? .25) * 100) : null, couleur_vibratoire:vibName(i.vib) || null, avis_couleurs:avisTxt(i.id) || null, notes:i.notes, date:i.date, auteur:i.auteur || '', maj:i.maj || 0}});
+    f.push({type:'Feature', geometry, properties:{objet:'phenomene', id:i.id, forme:i.geom, categorie:i.cat, categorie_nom:CATS[i.cat].n, nom:i.name, couleur:i.color, polarite:isNet(i) ? (i.polarity === 'neg' ? 'negative' : 'positive') : null, rayon_m:i.geom === 'cercle' ? i.radius : null, largeur_m:i.geom === 'ligne' ? i.width : null, bras:i.geom === 'cercle' ? (i.arms | 0) : null, bras_azimut_deg:i.geom === 'cercle' && i.arms ? azDeg(i) : null, bras_longueur_m:i.geom === 'cercle' && i.arms ? +(+i.armLen || 0).toFixed(2) : null, remplissage:i.geom === 'zone' ? (i.fill || i.color) : null, transparence_pct:i.geom === 'zone' ? Math.round(100 - (i.fillOp ?? .25) * 100) : null, couleur_vibratoire:vibName(i.vib) || null, avis_couleurs:avisTxt(i.id) || null, avis_reseau:isNet(i) ? kTxt(i.id, 'reseau', NETS) || null : null, avis_polarite:isNet(i) ? kTxt(i.id, 'pol', POLV) || null : null, altitude_m:altPt(i) ? altOf(i.coords[0]) : null, azimut_deg:lineAz(i), notes:i.notes, date:i.date, auteur:i.auteur || '', maj:i.maj || 0}});
   }
   return f;
 }
@@ -1450,7 +1503,7 @@ function download(name, text, type) {
   } catch (e) { toast('Téléchargement impossible'); }
 }
 const stamp = () => today();
-function exportGeo(anon) { download(`geobio-${stamp()}${anon ? '-anonyme' : ''}.geojson`, JSON.stringify({type:'FeatureCollection', name:'Relevés géobiologiques', features:toFeatures(selection(anon))}, null, 1), 'application/geo+json'); }
+async function exportGeo(anon) { await fillAltitudes(selection(anon)); download(`geobio-${stamp()}${anon ? '-anonyme' : ''}.geojson`, JSON.stringify({type:'FeatureCollection', name:'Relevés géobiologiques', features:toFeatures(selection(anon))}, null, 1), 'application/geo+json'); }
 async function shareGeo(anon) {
   const name = `releves-${(S.me || 'geobio').replace(/[^\w-]+/g, '_')}-${stamp()}.geojson`;
   const text = JSON.stringify({type:'FeatureCollection', name:'Relevés géobiologiques', features:toFeatures(selection(anon))});
@@ -1461,15 +1514,15 @@ async function shareGeo(anon) {
   download(name, text, 'application/json');
   toast('Fichier créé : joignez-le à un message');
 }
-function exportCsv(anon) {
-  const sel = selection(anon);
+async function exportCsv(anon) {
+  const sel = selection(anon); await fillAltitudes(sel);
   const q = v => { const s = String(v ?? ''); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const rows = [['objet','categorie','nom','forme','latitude','longitude','rayon_m','largeur_m','bras','bras_azimut_deg','bras_longueur_m','polarite','couleur','remplissage','transparence_pct','couleur_vibratoire','avis_couleurs','auteur','date','notes','geometrie_wkt']];
-  for (const p of sel.places) rows.push(['lieu', p.type, p.name, 'point', p.lat, p.lng, '', '', '', '', '', '', '', '', '', '', '', p.auteur || '', p.date, p.notes, `POINT(${p.lng} ${p.lat})`]);
+  const rows = [['objet','categorie','nom','forme','latitude','longitude','rayon_m','largeur_m','bras','bras_azimut_deg','bras_longueur_m','polarite','couleur','remplissage','transparence_pct','couleur_vibratoire','avis_couleurs','avis_reseau','avis_polarite','altitude_m','azimut_deg','auteur','date','notes','geometrie_wkt']];
+  for (const p of sel.places) rows.push(['lieu', p.type, p.name, 'point', p.lat, p.lng, '', '', '', '', '', '', '', '', '', '', '', '', '', altOf([p.lat, p.lng]) ?? '', '', p.auteur || '', p.date, p.notes, `POINT(${p.lng} ${p.lat})`]);
   for (const i of sel.items) {
     const c = centroid(i), xy = i.coords.map(p => p[1] + ' ' + p[0]);
     const wkt = i.geom === 'ligne' ? `LINESTRING(${xy.join(', ')})` : i.geom === 'zone' ? `POLYGON((${xy.concat([xy[0]]).join(', ')}))` : `POINT(${xy[0]})`;
-    rows.push(['phénomène', CATS[i.cat].n, i.name, i.geom === 'cercle' ? 'cheminée' : i.geom, c[0].toFixed(7), c[1].toFixed(7), i.geom === 'cercle' ? i.radius : '', i.geom === 'ligne' ? i.width : '', i.geom === 'cercle' ? (i.arms | 0) : '', i.geom === 'cercle' && i.arms ? azDeg(i) : '', i.geom === 'cercle' && i.arms ? (+i.armLen || 0).toFixed(2) : '', isNet(i) ? (i.polarity === 'neg' ? 'négative' : 'positive') : '', i.color, i.geom === 'zone' ? (i.fill || i.color) : '', i.geom === 'zone' ? Math.round(100 - (i.fillOp ?? .25) * 100) : '', vibName(i.vib), avisTxt(i.id), i.auteur || '', i.date, i.notes, wkt]);
+    rows.push(['phénomène', CATS[i.cat].n, i.name, i.geom === 'cercle' ? 'cheminée' : i.geom, c[0].toFixed(7), c[1].toFixed(7), i.geom === 'cercle' ? i.radius : '', i.geom === 'ligne' ? i.width : '', i.geom === 'cercle' ? (i.arms | 0) : '', i.geom === 'cercle' && i.arms ? azDeg(i) : '', i.geom === 'cercle' && i.arms ? (+i.armLen || 0).toFixed(2) : '', isNet(i) ? (i.polarity === 'neg' ? 'négative' : 'positive') : '', i.color, i.geom === 'zone' ? (i.fill || i.color) : '', i.geom === 'zone' ? Math.round(100 - (i.fillOp ?? .25) * 100) : '', vibName(i.vib), avisTxt(i.id), isNet(i) ? kTxt(i.id, 'reseau', NETS) : '', isNet(i) ? kTxt(i.id, 'pol', POLV) : '', altPt(i) ? (altOf(i.coords[0]) ?? '') : '', lineAz(i) ?? '', i.auteur || '', i.date, i.notes, wkt]);
   }
   download(`geobio-${stamp()}${anon ? '-anonyme' : ''}.csv`, '﻿' + rows.map(r => r.map(q).join(';')).join('\r\n'), 'text/csv');
 }
@@ -1783,7 +1836,7 @@ async function rpc(fn, body) {
   return r.json();
 }
 async function rowFor(id, kind) {
-  if (kind === 'avis') { const v = S.votes[id]; if (!v) return null; return {id, objet:'avis', data:{item:v.item, color:v.color, name:v.name}, auteur:v.name || '', maj:v.maj || 0, supprime:!v.color}; }
+  if (kind === 'avis') { const v = S.votes[id]; if (!v) return null; return {id, objet:'avis', data:{item:v.item, color:v.color, name:v.name, k:v.k || ''}, auteur:v.name || '', maj:v.maj || 0, supprime:!v.color}; }
   if (kind === 'image') {
     const m = S.images.find(x => x.id === id); if (!m) return null;
     if (m.privacy === 'prive') return {id, objet:'image', supprime:true, auteur:m.auteur || S.me || '', maj:m.maj || Date.now()};
@@ -1805,7 +1858,7 @@ async function rowFor(id, kind) {
 }
 function applyRow(r) {
   if (r.objet === 'image') return applyImage(r);
-  if (r.objet === 'avis') { const loc = S.votes[r.id]; if (loc && (loc.maj || 0) >= r.maj) return false; const d = r.data || {}; S.votes[r.id] = {id:r.id, item:String(d.item || ''), color:r.supprime ? '' : String(d.color || ''), name:String(d.name || r.auteur || ''), maj:r.maj}; return false; }
+  if (r.objet === 'avis') { const loc = S.votes[r.id]; if (loc && (loc.maj || 0) >= r.maj) return false; const d = r.data || {}; S.votes[r.id] = {id:r.id, item:String(d.item || ''), k:String(d.k || ''), color:r.supprime ? '' : String(d.color || ''), name:String(d.name || r.auteur || ''), maj:r.maj}; return false; }
   const coll = r.objet === 'lieu' ? S.places : S.items, i = coll.findIndex(x => x.id === r.id), loc = coll[i];
   if (loc && (loc.maj || 0) >= r.maj) return false;
   if (loc && S.dirty[r.id] && (loc.maj || 0) >= r.maj) return false;
@@ -1902,7 +1955,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796465683';
+const BUILD = '1796467200';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
