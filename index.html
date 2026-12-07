@@ -1226,7 +1226,7 @@ function updHint() {
   if (!mode) { h.style.display = 'none'; return; }
   if (mode === 'regle') {
     let tot = 0; for (let i = 1; i < pts.length; i++) tot += map.distance(pts[i - 1], pts[i]);
-    $('hintTxt').innerHTML = pts.length < 2 ? 'Règle : touchez la carte au point de départ, puis à chaque point suivant. Glissez un point pour le déplacer.' : `Distance : <b>${fmtDist(tot)}</b>` + (pts.length > 2 ? ` (dernier tronçon ${fmtDist(map.distance(pts[pts.length - 2], pts[pts.length - 1]))})` : '');
+    $('hintTxt').innerHTML = pts.length < 2 ? 'Règle : touchez la carte au point de départ, puis à chaque point suivant. Glissez un point pour le déplacer.' : `Distance : <b>${fmtDist(tot)}</b> · azimut : <b>${azOf(pts[0], pts[1])}°</b>` + (pts.length > 2 ? ` (dernier tronçon ${fmtDist(map.distance(pts[pts.length - 2], pts[pts.length - 1]))}, azimut ${azOf(pts[pts.length - 2], pts[pts.length - 1])}°)` : '');
     $('hintBtns').innerHTML = `<button class="btn" data-h="undo" ${pts.length ? '' : 'disabled'}>Retirer le dernier</button><button class="btn" data-h="clear" ${pts.length ? '' : 'disabled'}>Effacer</button><button class="btn pri" data-h="quit">Fermer la règle</button>`;
     h.style.display = 'block'; return;
   }
@@ -1251,6 +1251,8 @@ $('hintBtns').onclick = e => {
   if (a === 'cutback') { cutPts = false; pts = []; preview(); }
   if (a === 'end') finish();
 };
+// azimut géographique de a vers b, 0-360° depuis le nord, sens horaire
+const azOf = (a, b) => { const p1 = rad(a[0]), p2 = rad(b[0]), dl = rad(b[1] - a[1]); return Math.round(((Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl)) * 180 / Math.PI) + 360) % 360); };
 const fmtDist = d => d < 100 ? d.toFixed(2).replace('.', ',') + ' m' : d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(d < 10000 ? 2 : 1).replace('.', ',') + ' km';
 let cutSel = new Set(), cutPts = false;
 function preview() {
@@ -2386,7 +2388,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796661877';
+const BUILD = '1796661915';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
