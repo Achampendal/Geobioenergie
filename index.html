@@ -1038,7 +1038,7 @@ function shapeOf(it, preview) {
   if (it.geom === 'vortex') return L.featureGroup([L.polyline(vortexPath(it.coords[0]), {color:it.color, weight:3, opacity:.95, lineCap:'round'}), L.circleMarker(it.coords[0], {radius:5, color:'#fff', weight:2, fillColor:it.color, fillOpacity:1})]);
   if (it.geom === 'ligne') {
     const main = L.polyline(it.coords, st); main._lvl = it.level;
-    const d = isNet(it) && it.level === 3 && NETDIM[it.cat] ? NETDIM[it.cat].eo2 / 2 : 0;
+    const d = isNet(it) && it.level === 3 && NETDIM[it.cat] ? NETDIM[it.cat].eo1 / 2 : 0;
     if (!d || it.coords.length < 2) return main;
     const g = L.featureGroup([main]), s2 = Object.assign({}, st, {weight:lineWeight(it, 2)}, st.dashArray ? {dashArray:dashFor(lineWeight(it, 2))} : {});
     for (const sgn of [1, -1]) { const l = L.polyline(offsetLine(it.coords, sgn * d), s2); l._lvl = 2; g.addLayer(l); }
@@ -1049,13 +1049,13 @@ function shapeOf(it, preview) {
 }
 const mpp = () => 40075016.686 * Math.cos(map.getCenter().lat * Math.PI / 180) / Math.pow(2, map.getZoom() + 8);
 const LVW = [0, 2, 5, 9, 14, 20];
-/* largeur réelle (m) par niveau 1 à 5 et espacement Est-Ouest du niveau 2 (m), d'après les fiches Ressources */
+/* largeur réelle (m) par niveau 1 à 5 et espacement Est-Ouest du niveau 1 (m), d'après les fiches Ressources */
 const NETDIM = {
-  hartmann:{w:[0, .21, .40, .40, .83, 1.25], eo2:15.00},
-  palm:{w:[0, .36, .60, .83, 1.25, 1.25], eo2:39.10},
-  peyre:{w:[0, .40, .83, 1.25, 1.25, 2.40], eo2:58.50},
-  curry:{w:[0, .40, .60, .83, 1.25, 2.40], eo2:20.60},
-  wittmann:{w:[0, .50, .70, .83, 1.25, 1.25], eo2:50.70},
+  hartmann:{w:[0, .21, .40, .40, .83, 1.25], eo1:2.10},
+  palm:{w:[0, .36, .60, .83, 1.25, 1.25], eo1:5.50},
+  peyre:{w:[0, .40, .83, 1.25, 1.25, 2.40], eo1:7.00},
+  curry:{w:[0, .40, .60, .83, 1.25, 2.40], eo1:4.00},
+  wittmann:{w:[0, .50, .70, .83, 1.25, 1.25], eo1:10.00},
 };
 const lineWeight = (it, lvl) => {
   lvl = lvl || it.level;
@@ -2194,7 +2194,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796629973';
+const BUILD = '1796630073';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
