@@ -750,6 +750,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .nb{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#e02424;color:#fff;font:700 12px/20px system-ui;display:none}
 .nrow{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:10px;margin:6px 0;border-radius:12px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit}.nrow small{display:block;color:var(--mute)}
 .offl{position:fixed;z-index:1002;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 64px);background:#3a2a08;border:1px solid var(--acc);color:#ffd98a;border-radius:20px;padding:6px 14px;font-size:14px;display:none;white-space:nowrap}
+#bCut.on{background:var(--acc);color:#1b1404}
 #bRule.on{background:var(--acc);color:#1b1404}.rlab{background:#1b1404;color:#ffd98a;border:1px solid var(--acc);font-weight:700;font-size:13px;padding:2px 6px}
 .kpis{clear:both;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}.kpis div{border:1px solid var(--line);border-radius:12px;padding:10px}.kpis b{display:block;font-size:24px}.kpis span{font-size:13px;color:var(--mute)}
 .vgrid.vib{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -801,6 +802,7 @@ details.fold[open]{padding-bottom:10px}
   <button class="ib" id="bLoc" aria-label="Ma position"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
   <button class="ib" id="bIn" aria-label="Zoom avant">+</button>
   <button class="ib" id="bOut" aria-label="Zoom arrière">−</button>
+  <button class="ib" id="bCut" aria-label="Coupure" title="Coupure : neutraliser une portion de ligne"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></button>
   <button class="ib" id="bRule" aria-label="Règle" title="Règle : mesurer une distance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.4 2.4 0 0 1 0-3.4l2.6-2.6a2.4 2.4 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2"/></svg></button>
   <button class="ib" id="bRes" aria-label="Ressources" title="Ressources"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2Zm0 0a2 2 0 0 0 2 2h13"/><path d="M8 7h7M8 11h5"/></svg></button>
   <button class="ib" id="bSync" aria-label="Synchronisation" title="Synchronisation" style="position:relative"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 21v-5h-5"/></svg><span class="sd" id="sd"></span></button>
@@ -962,6 +964,7 @@ function openNews() {
 function applyRole() {
   newsBadge();
   $('tools').style.display = isUser() ? 'none' : '';
+  $('bCut').style.display = isUser() ? 'none' : '';
   if (isUser() && mode) setMode(null);
 }
 const touch = (x, kind) => { x.maj = Date.now(); S.dirty[x.id] = kind; };
@@ -1039,11 +1042,11 @@ function shapeOf(it, preview) {
   }
   if (it.geom === 'vortex') return L.featureGroup([L.polyline(vortexPath(it.coords[0]), {color:it.color, weight:3, opacity:.95, lineCap:'round'}), L.circleMarker(it.coords[0], {radius:5, color:'#fff', weight:2, fillColor:it.color, fillOpacity:1})]);
   if (it.geom === 'ligne') {
-    const dv = deviate(it), main = L.polyline(dv, dv === it.coords ? st : Object.assign({}, st, {smoothFactor:0.3})); main._lvl = it.level;
-    const d = isNet(it) && it.level === 3 && NETDIM[it.cat] ? NETDIM[it.cat].eo1 / 2 : 0;
+    const dv = deviate(it), main = L.polyline(cutPieces(dv, it.cuts), dv === it.coords ? st : Object.assign({}, st, {smoothFactor:0.3})); main._lvl = it.level;
+    const d = sideDist(it);
     if (!d || it.coords.length < 2) return main;
     const g = L.featureGroup([main]), s2 = Object.assign({}, st, {weight:lineWeight(it, 2)}, st.dashArray ? {dashArray:dashFor(lineWeight(it, 2))} : {});
-    for (const sgn of [1, -1]) { const l = L.polyline(offsetLine(it.coords, sgn * d), s2); l._lvl = 2; g.addLayer(l); }
+    for (const sgn of [1, -1]) { const l = L.polyline(cutPieces(offsetLine(it.coords, sgn * d), it.cuts), s2); l._lvl = 2; g.addLayer(l); }
     return g;
   }
   if (it.geom === 'zone') return L.polygon(it.coords, st);
@@ -1105,6 +1108,26 @@ function deviate(it) {
     }
   }
   return out;
+}
+const sideDist = it => isNet(it) && it.level === 3 && !it.noSides && NETDIM[it.cat] ? NETDIM[it.cat].eo1 / 2 : 0;
+/* coupures (neutralisation) : it.cuts = [[t1, t2], ...], t = position le long de la ligne, de 0 (début) à 1 (fin) */
+function lineLens(cs) { const c0 = cs[0], xy = cs.map(p => dxy(c0, p)), acc = [0]; for (let i = 1; i < xy.length; i++) acc.push(acc[i - 1] + Math.hypot(xy[i][0] - xy[i - 1][0], xy[i][1] - xy[i - 1][1])); return {xy, acc, tot:acc[acc.length - 1] || 1}; }
+function lineT(cs, ll) {
+  const {xy, acc, tot} = lineLens(cs), q = dxy(cs[0], [ll.lat ?? ll[0], ll.lng ?? ll[1]]);
+  let best = Infinity, bt = 0;
+  for (let i = 0; i < xy.length - 1; i++) {
+    const a = xy[i], b = xy[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2));
+    const dd = Math.hypot(a[0] + u * dx - q[0], a[1] + u * dy - q[1]); if (dd < best) { best = dd; bt = (acc[i] + u * Math.sqrt(l2)) / tot; }
+  }
+  return bt;
+}
+function cutPieces(cs, cuts) {
+  if (!cuts || !cuts.length || cs.length < 2) return cs;
+  const {acc, tot} = lineLens(cs), at = t => { const s = t * tot; let i = 1; while (i < acc.length - 1 && acc[i] < s) i++; const f = (s - acc[i - 1]) / ((acc[i] - acc[i - 1]) || 1); return [cs[i - 1][0] + (cs[i][0] - cs[i - 1][0]) * f, cs[i - 1][1] + (cs[i][1] - cs[i - 1][1]) * f]; };
+  const cut = cuts.map(c => [Math.min(c[0], c[1]), Math.max(c[0], c[1])]).sort((a, b) => a[0] - b[0]), keep = []; let s = 0;
+  for (const [a, b] of cut) { if (a > s) keep.push([s, a]); s = Math.max(s, b); }
+  if (s < 1) keep.push([s, 1]);
+  return keep.filter(([a, b]) => b - a > 1e-6).map(([a, b]) => { const out = [at(a)]; cs.forEach((p, i) => { const t = acc[i] / tot; if (t > a && t < b) out.push(p); }); out.push(at(b)); return out; });
 }
 function offsetLine(cs, d) {
   const c0 = cs[0], xy = cs.map(p => dxy(c0, p)), n = xy.length, nm = [];
@@ -1169,7 +1192,7 @@ function draw() {
       ly = L.marker(it.coords[0], {icon:icons.point(it), draggable:canEdit(it), title:it.name || CATS[it.cat].n});
       ly.on('dragend', e => { const ll = e.target.getLatLng(); it.coords = [[ll.lat, ll.lng]]; touch(it, 'phenomene'); save(); if (it.cat === 'menhir') draw(); });
     } else ly = shapeOf(it);
-    ly.on('click', ev => { if (mode || tipWork || (typeof editing !== 'undefined' && editing)) { if (ev.target instanceof L.Marker) map.fire('click', {latlng:ev.latlng}); return; } L.DomEvent.stop(ev); objHit = Date.now(); openItem(it.id); });
+    ly.on('click', ev => { if (mode === 'coupure' && !cutPts && it.geom === 'ligne') { L.DomEvent.stop(ev); if (!canEdit(it)) { toast('Vous ne pouvez couper que vos propres lignes'); return; } cutSel.has(it.id) ? cutSel.delete(it.id) : cutSel.add(it.id); preview(); return; } if (mode || tipWork || (typeof editing !== 'undefined' && editing)) { if (ev.target instanceof L.Marker) map.fire('click', {latlng:ev.latlng}); return; } L.DomEvent.stop(ev); objHit = Date.now(); openItem(it.id); });
     ly.bindTooltip(tipFor(it), {sticky:it.geom !== 'point', direction:'top', offset:it.geom === 'point' ? [0, -14] : [0, -8]});
     ly.addTo(group); layers[it.id] = ly; fadeLayer(ly, fadeF(it.id));
   }
@@ -1181,6 +1204,7 @@ map.on('zoomend', () => { for (const it of S.items) if (it.geom === 'ligne') rew
 /* ---------- dessin ---------- */
 let mode = null, pts = [], temp = L.layerGroup().addTo(map);
 function setMode(t) {
+  cutSel = new Set(); cutPts = false;
   if (tipWork) { tipWork = null; $('hint').style.display = 'none'; }
   if (t && typeof stopEdit === 'function' && editing) stopEdit(true);
   mode = t; pts = []; temp.clearLayers();
@@ -1191,6 +1215,12 @@ function setMode(t) {
 function updHint() {
   const h = $('hint');
   $('bRule').classList.toggle('on', mode === 'regle');
+  $('bCut').classList.toggle('on', mode === 'coupure');
+  if (mode === 'coupure') {
+    $('hintTxt').innerHTML = !cutPts ? `Coupure : touchez les lignes à neutraliser (<b>${cutSel.size}</b> choisie${cutSel.size > 1 ? 's' : ''}), puis « Placer la coupure ».` : `Touchez le début puis la fin de la coupure (${pts.length}/2).`;
+    $('hintBtns').innerHTML = (!cutPts ? `<button class="btn pri" data-h="cutgo" ${cutSel.size ? '' : 'disabled'}>Placer la coupure</button>` : `<button class="btn" data-h="cutback">Retour au choix des lignes</button>`) + `<button class="btn" data-h="quit">Annuler</button>`;
+    h.style.display = 'block'; return;
+  }
   if (!mode) { h.style.display = 'none'; return; }
   if (mode === 'regle') {
     let tot = 0; for (let i = 1; i < pts.length; i++) tot += map.distance(pts[i - 1], pts[i]);
@@ -1215,11 +1245,19 @@ $('hintBtns').onclick = e => {
   if (a === 'here' && myPos) addPt(L.latLng(myPos));
   if (a === 'undo') { pts.pop(); preview(); }
   if (a === 'clear') { pts = []; preview(); }
+  if (a === 'cutgo') { cutPts = true; pts = []; preview(); }
+  if (a === 'cutback') { cutPts = false; pts = []; preview(); }
   if (a === 'end') finish();
 };
 const fmtDist = d => d < 100 ? d.toFixed(2).replace('.', ',') + ' m' : d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(d < 10000 ? 2 : 1).replace('.', ',') + ' km';
+let cutSel = new Set(), cutPts = false;
 function preview() {
   temp.clearLayers();
+  if (mode === 'coupure') {
+    for (const id of cutSel) { const it = S.items.find(x => x.id === id); if (it) L.polyline(it.coords, {color:'#fff', weight:lineWeight(it) + 10, opacity:.45, interactive:false}).addTo(temp); }
+    pts.forEach(p => L.circleMarker(p, {radius:7, color:'#1b1404', weight:2, fillColor:'#fff', fillOpacity:1, interactive:false}).addTo(temp));
+    updHint(); return;
+  }
   if (mode === 'regle') {
     const line = L.polyline(pts, {color:'#f3b23c', weight:3, dashArray:'8 6', interactive:false}).addTo(temp);
     const ic = L.divIcon({className:'', iconSize:[30, 30], iconAnchor:[15, 15], html:'<div style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;cursor:move"><div style="width:14px;height:14px;border-radius:50%;background:#f3b23c;border:2px solid #1b1404"></div></div>'});
@@ -1237,6 +1275,13 @@ function addPt(ll) {
   const p = [+ll.lat.toFixed(7), +ll.lng.toFixed(7)];
   if (mode === 'lieu') { const t = mode; setMode(null); openPlace(null, p); return; }
   if (mode === 'ligne' || mode === 'zone' || mode === 'regle') { pts.push(p); preview(); return; }
+  if (mode === 'coupure') {
+    if (!cutPts) { toast('Touchez une ligne pour la choisir'); return; }
+    pts.push(p); preview(); if (pts.length < 2) return;
+    let n = 0;
+    for (const id of cutSel) { const it = S.items.find(x => x.id === id); if (!it) continue; const a = lineT(it.coords, pts[0]), b = lineT(it.coords, pts[1]); if (Math.abs(b - a) < 1e-4) continue; it.cuts = (it.cuts || []).concat([[+Math.min(a, b).toFixed(5), +Math.max(a, b).toFixed(5)]]); touch(it, 'phenomene'); n++; }
+    setMode(null); save(); draw(); toast(n ? `Coupure posée sur ${n} ligne${n > 1 ? 's' : ''}. Pour la retirer : ouvrez la ligne, « Retirer les coupures ».` : 'Aucune coupure posée'); return;
+  }
   const g = mode; setMode(null); newItem(g, [p]);
 }
 function finish() { const g = mode, c = pts.slice(); setMode(null); newItem(g, c); }
@@ -1244,6 +1289,7 @@ map.on('click', e => {
   if (tipWork) { const t = tipWork, d = dxy(t.it.coords[0], [e.latlng.lat, e.latlng.lng]); t.it.armAz = Math.atan2(d[1], d[0]); t.it.armLen = Math.hypot(d[0], d[1]); tipWork = null; $('hint').style.display = 'none'; openItem(t.id, t.it); return; }
   if (mode) addPt(e.latlng);
 });
+$('bCut').onclick = () => setMode(mode === 'coupure' ? null : 'coupure');
 $('bRule').onclick = () => setMode(mode === 'regle' ? null : 'regle');
 $('tools').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.t === 'image') { setMode(null); stopEdit(true); $('imgIn').click(); return; } setMode(mode === b.dataset.t ? null : b.dataset.t); };
 
@@ -1354,7 +1400,8 @@ function openItem(id, work) {
   ${id ? vopSlider(id) : ''}
   ${id ? '<div id="voteBox"></div>' : ''}
   <label class="f">Notes, méthode de détection<textarea id="fNotes">${esc(it.notes)}</textarea></label>
-  ${it.geom !== 'point' && (!orig || canEdit(orig)) ? '<p class="note">Pour déplacer cet objet en entier, faites glisser la poignée ✥ au centre de l\'objet, puis touchez « Enregistrer ».</p>' : ''}
+  ${it.geom !== 'point' && (!orig || canEdit(orig)) ? '<p class="note">Pour déplacer cet objet en entier, faites glisser la poignée ✥ au centre de l\'objet, puis touchez « Enregistrer ».' + (it.geom === 'ligne' ? ' Pour déplacer une extrémité, faites glisser son petit carré blanc.' : '') + '</p>' : ''}
+  ${orig && canEdit(orig) && it.geom === 'ligne' && (sideDist(it) || (it.cuts || []).length) ? `<div class="row">${sideDist(it) ? '<button class="btn" id="sSides">Rendre les 2 lignes de niveau 2 indépendantes</button>' : ''}${(it.cuts || []).length ? `<button class="btn" id="sUncut">Retirer les coupures (${it.cuts.length})</button>` : ''}</div>` : ''}
   ${dateLine(it)}
   ${it.auteur ? `<p class="note">Relevé par ${esc(it.auteur)}</p>` : ''}
   <div class="row" style="margin-top:14px"><button class="btn pri" id="sOk">Enregistrer</button><button class="btn" id="sX">${id ? 'Fermer' : 'Abandonner'}</button>${delBtn(id)}</div>`;
@@ -1370,16 +1417,20 @@ function openItem(id, work) {
   $('fCat').onchange = () => { $('fCol').value = CATS[$('fCat').value].c; if ($('fFill')) $('fFill').value = CATS[$('fCat').value].c; it.vib = ''; syncCat(); };
   if (orig && layers[id]) { group.removeLayer(layers[id]); needDraw = true; }
   const armUi = () => { const b = $('armBox'); if (!b) return; b.style.display = it.arms > 0 ? '' : 'none'; $('armNote').textContent = it.armLen > 0 ? `Bras de ${it.armLen.toFixed(1).replace('.', ',')} m, répartis à ${Math.round(360 / it.arms)}° les uns des autres.` : 'Touchez le bouton puis l\'endroit où arrive la pointe d\'un bras : les autres se placent à angles égaux.'; };
-  let shp = null, mvH = null;
+  let shp = null, mvH = null, vxH = [];
+  const edLine = it.geom === 'ligne' && (!orig || canEdit(orig));
+  const vIcon = L.divIcon({className:'', iconSize:[30, 30], iconAnchor:[15, 15], html:'<div style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;cursor:move"><div style="width:14px;height:14px;border-radius:3px;background:#fff;border:3px solid #f3b23c"></div></div>'});
+  const vxUpd = () => vxH.forEach((m, i) => m.setLatLng(it.coords[i]));
   if (it.geom !== 'point' && (!orig || canEdit(orig))) {
     let last = null;
     mvH = L.marker(centroid(it), {draggable:true, zIndexOffset:3000, title:'Déplacer', icon:L.divIcon({className:'', iconSize:[38, 38], iconAnchor:[19, 19], html:'<div class="mvh">✥</div>'})});
     mvH.on('dragstart', e => { last = e.target.getLatLng(); });
-    mvH.on('drag', e => { const ll = e.target.getLatLng(), dl = ll.lat - last.lat, dg = ll.lng - last.lng; last = ll; it.coords = it.coords.map(c => [c[0] + dl, c[1] + dg]); drawShape(); });
+    mvH.on('drag', e => { const ll = e.target.getLatLng(), dl = ll.lat - last.lat, dg = ll.lng - last.lng; last = ll; it.coords = it.coords.map(c => [c[0] + dl, c[1] + dg]); drawShape(); vxUpd(); });
     mvH.on('click', e => L.DomEvent.stop(e));
   }
   const drawShape = () => { if (shp) temp.removeLayer(shp); shp = shapeOf(it, true).addTo(temp); if (id) fadeLayer(shp, fadeF(id)); };
-  const preview = () => { temp.clearLayers(); drawShape(); if (mvH) mvH.setLatLng(centroid(it)).addTo(temp); armUi(); if ($('trVal')) $('trVal').textContent = $('fTr').value + ' %'; };
+  const preview = () => { temp.clearLayers(); drawShape(); if (mvH) mvH.setLatLng(centroid(it)).addTo(temp);
+    if (edLine) { vxH = it.coords.map((c, i) => { const m = L.marker(c, {icon:vIcon, draggable:true, zIndexOffset:2800, title:'Déplacer ce point'}).addTo(temp); m.on('drag', e => { const ll = e.target.getLatLng(); it.coords[i] = [ll.lat, ll.lng]; drawShape(); if (mvH) mvH.setLatLng(centroid(it)); }); m.on('click', e => L.DomEvent.stop(e)); return m; }); } armUi(); if ($('trVal')) $('trVal').textContent = $('fTr').value + ' %'; };
   syncCat(); preview();
   requestAnimationFrame(() => { if (id && focusOn(itemBounds(it))) return; if (innerWidth >= 760) return; const c = centroid(it), pt = map.latLngToContainerPoint(c), free = innerHeight - sheet.offsetHeight, want = Math.max(70, free / 2 + 20); if (pt.y > free - 30 || pt.y < 60) map.panBy([0, pt.y - want], {animate:true}); });
   sheet.oninput = e => { if (e.target.id === 'fVop' || !$("fCat") || !e.target.closest('label.f') || (orig && !canEdit(orig))) return; setTimeout(() => { readForm(it); preview(); }, 0); };
@@ -1395,6 +1446,12 @@ function openItem(id, work) {
     save(); closeSheet(); draw(); toast(tgt.privacy === 'prive' ? 'Enregistré en privé, sur cet appareil seulement' : tgt.privacy === 'admin' ? 'Enregistré, visible des Admins seulement' : 'Phénomène enregistré');
   };
   $('sX').onclick = closeSheet;
+  if ($('sUncut')) $('sUncut').onclick = () => { readForm(it); it.cuts = []; Object.assign(orig, it); touch(orig, 'phenomene'); save(); closeSheet(); draw(); toast('Coupures retirées'); };
+  if ($('sSides')) $('sSides').onclick = () => {
+    readForm(it); const d = sideDist(it);
+    for (const sgn of [1, -1]) { const n = Object.assign(JSON.parse(JSON.stringify(it)), {id:uid(), level:2, name:'', notes:'', coords:offsetLine(it.coords, sgn * d), auteur:S.me || it.auteur}); delete n.noSides; S.items.push(n); touch(n, 'phenomene'); }
+    it.noSides = true; Object.assign(orig, it); touch(orig, 'phenomene'); save(); closeSheet(); draw(); toast('Les 2 lignes de niveau 2 sont maintenant des lignes à part : touchez-les pour les modifier');
+  };
   if (orig) readOnly(orig);
   if (id) wireVop(id, f => fadeLayer(temp, f));
   if ($('voteBox')) { if (!canEdit(orig)) sheet.querySelector('.ro')?.after($('voteBox')); renderVotes(orig); }
@@ -2254,7 +2311,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796630938';
+const BUILD = '1796647940';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
