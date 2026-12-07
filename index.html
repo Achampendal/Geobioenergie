@@ -1073,7 +1073,8 @@ const lineWeight = (it, lvl) => {
 /* Menhir « activé » : un menhir sur lequel se trouve un vortex ou un courant tellurique.
    Les lignes Hartmann de niveau 1 qui passent près de lui le contournent à 4 m, puis reprennent peu à peu leur tracé droit.
    Effet d'affichage seulement : le tracé enregistré reste droit. */
-const DEV_R = 4, DEV_L = 8, DEV_MAX = 15;
+const STONES = new Set(['menhir', 'dolmen']);
+const stonePow = m => Math.max(1, Math.min(20, Math.round(+m.power || 4)));
 function inPoly(c, poly) {
   let ins = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -1083,15 +1084,15 @@ function inPoly(c, poly) {
   return ins;
 }
 function activeMenhirs() {
-  return S.items.filter(m => m.cat === 'menhir' && m.geom === 'point' && !S.hide[m.cat] && S.items.some(o =>
+  return S.items.filter(m => STONES.has(m.cat) && m.geom === 'point' && !S.hide[m.cat] && S.items.some(o =>
     (o.geom === 'vortex' && map.distance(o.coords[0], m.coords[0]) <= 2) ||
-    (o.cat === 'courant' && o.geom === 'zone' && inPoly(m.coords[0], o.coords)))).map(m => m.coords[0]);
+    (o.cat === 'courant' && o.geom === 'zone' && inPoly(m.coords[0], o.coords)))).map(m => ({c:m.coords[0], R:stonePow(m)}));
 }
 function deviate(it) {
   if (it.cat !== 'hartmann' || it.level !== 1 || it.coords.length < 2) return it.coords;
   const ms = activeMenhirs(); if (!ms.length) return it.coords;
-  const c0 = it.coords[0], P = it.coords.map(p => dxy(c0, p)), M = ms.map(m => dxy(c0, m));
-  const near = M.some(m => { for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((m[0] - a[0]) * dx + (m[1] - a[1]) * dy) / l2)); if (Math.hypot(a[0] + t * dx - m[0], a[1] + t * dy - m[1]) < DEV_MAX) return true; } return false; });
+  const c0 = it.coords[0], P = it.coords.map(p => dxy(c0, p)), M = ms.map(m => ({p:dxy(c0, m.c), R:m.R, L:2 * m.R, X:3.75 * m.R}));
+  const near = M.some(({p:m, X}) => { for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((m[0] - a[0]) * dx + (m[1] - a[1]) * dy) / l2)); if (Math.hypot(a[0] + t * dx - m[0], a[1] + t * dy - m[1]) < X) return true; } return false; });
   if (!near) return it.coords;
   const out = [];
   for (let i = 0; i < P.length - 1; i++) {
@@ -1099,10 +1100,10 @@ function deviate(it) {
     const steps = Math.max(1, Math.ceil(len / 0.5));
     for (let k = i ? 1 : 0; k <= steps; k++) {
       let x = a[0] + dx * k / steps, y = a[1] + dy * k / steps;
-      for (const m of M) {
+      for (const {p:m, R, L:TL, X} of M) {
         const rx = x - m[0], ry = y - m[1], t = rx * ux + ry * uy, d = rx * nx + ry * ny, ad = Math.abs(d);
-        if (ad >= DEV_MAX) continue;
-        const s = d < 0 ? -1 : 1, push = (Math.sqrt(d * d + DEV_R * DEV_R) - ad) * Math.exp(-((t / DEV_L) ** 2)) * (1 - ad / DEV_MAX);
+        if (ad >= X) continue;
+        const s = d < 0 ? -1 : 1, push = (Math.sqrt(d * d + R * R) - ad) * Math.exp(-((t / TL) ** 2)) * (1 - ad / X);
         x += s * push * nx; y += s * push * ny;
       }
       out.push(off(c0, x, y));
@@ -1191,7 +1192,7 @@ function draw() {
     let ly;
     if (it.geom === 'point') {
       ly = L.marker(it.coords[0], {icon:icons.point(it), draggable:canEdit(it), title:it.name || CATS[it.cat].n});
-      ly.on('dragend', e => { const ll = e.target.getLatLng(); it.coords = [[ll.lat, ll.lng]]; touch(it, 'phenomene'); save(); if (it.cat === 'menhir') draw(); });
+      ly.on('dragend', e => { const ll = e.target.getLatLng(); it.coords = [[ll.lat, ll.lng]]; touch(it, 'phenomene'); save(); if (STONES.has(it.cat)) draw(); });
     } else ly = shapeOf(it);
     ly.on('click', ev => { if (mode === 'coupure' && !cutPts && it.geom === 'ligne') { L.DomEvent.stop(ev); if (!canEdit(it)) { toast('Vous ne pouvez couper que vos propres lignes'); return; } cutSel.has(it.id) ? cutSel.delete(it.id) : cutSel.add(it.id); preview(); return; } if (mode || tipWork || (typeof editing !== 'undefined' && editing)) { if (ev.target instanceof L.Marker) map.fire('click', {latlng:ev.latlng}); return; } L.DomEvent.stop(ev); objHit = Date.now(); openItem(it.id); });
     ly.bindTooltip(() => tipFor(it) + (photoUrl[it.id] ? `<img src="${photoUrl[it.id]}" alt="" style="display:block;max-width:180px;max-height:140px;margin-top:6px;border-radius:6px">` : ''), {sticky:it.geom !== 'point', direction:'top', offset:it.geom === 'point' ? [0, -14] : [0, -8]});
@@ -1368,6 +1369,7 @@ let tipWork = null;
 function readForm(it) {
   Object.assign(it, {cat:val('fCat'), name:val('fName').trim(), color:val('fCol'), notes:val('fNotes').trim(), date:val('fDate')});
   if (!VRANGE[it.cat]) it.vib = '';
+  if ($('fPow') && STONES.has(it.cat)) { it.power = +val('fPow'); $('powV').textContent = it.power; } else delete it.power;
   if (segVal('ipriv')) it.privacy = segVal('ipriv');
   if ($('fPlace')) { it.placeId = val('fPlace'); if (it.placeId) S.lastPlace = it.placeId; }
   it.polarity = isNet(it) ? (segVal('pol') || it.polarity || 'pos') : '';
@@ -1398,6 +1400,7 @@ function openItem(id, work) {
   <div id="vibBox"></div>
   <div id="polBox"><label class="f">Niveau du réseau (épaisseur du trait)</label>${seg('niv', [['1','1'],['2','2'],['3','3'],['4','4'],['5','5']], String(it.level || 1))}<label class="f">Polarité du réseau</label>${seg('pol', POL, it.polarity || 'pos')}<p class="note">Couleur fixée par le type de réseau.</p></div>
   ${zfill}${arms}${vnote}
+  ${it.geom === 'point' ? `<div id="powBox" style="display:${STONES.has(it.cat) ? '' : 'none'}"><label class="f">Puissance : <b id="powV">${stonePow(it)}</b> m<input id="fPow" type="range" min="1" max="20" step="1" value="${stonePow(it)}"><small style="display:block;margin-top:2px">Distance à laquelle ce menhir ou dolmen repousse le réseau Hartmann de niveau 1, quand un vortex ou un courant tellurique s'y superpose.</small></label></div>` : ''}
   ${id ? vopSlider(id) : ''}
   ${id ? '<div id="voteBox"></div>' : ''}
   <label class="f">Notes, méthode de détection<textarea id="fNotes">${esc(it.notes)}</textarea></label>
@@ -1415,7 +1418,7 @@ function openItem(id, work) {
     box.innerHTML = `<label class="f">Couleur vibratoire${it.vib ? ' : <b>' + esc(vibName(it.vib)) + '</b>' : ''}</label>` + (ro ? '' : `<div class="vgrid vib">${list.map(([k, n, c]) => `<button type="button" data-vib="${k}" class="${k === it.vib ? 'on' : ''} ${VIB_DARK.has(k) ? 'dk' : ''}" style="background:${c}">${n}</button>`).join('')}</div>`);
     box.querySelectorAll('[data-vib]').forEach(b => b.onclick = () => { readForm(it); it.vib = b.dataset.vib; const c = VIB[vibIdx(it.vib)][2]; $('fCol').value = c; it.color = c; if ($('fFill')) { $('fFill').value = c; it.fill = c; } vibUi(); preview(); });
   };
-  const syncCat = () => { const cat = $('fCat').value, net = !!CATS[cat].net, vib = !!VRANGE[cat]; $('polBox').style.display = net ? '' : 'none'; $('colBox').style.visibility = net ? 'hidden' : ''; $('colBox').style.display = vib ? 'none' : ''; vibUi(); };
+  const syncCat = () => { if ($('powBox')) $('powBox').style.display = STONES.has($('fCat').value) ? '' : 'none'; const cat = $('fCat').value, net = !!CATS[cat].net, vib = !!VRANGE[cat]; $('polBox').style.display = net ? '' : 'none'; $('colBox').style.visibility = net ? 'hidden' : ''; $('colBox').style.display = vib ? 'none' : ''; vibUi(); };
   $('fCat').onchange = () => { $('fCol').value = CATS[$('fCat').value].c; if ($('fFill')) $('fFill').value = CATS[$('fCat').value].c; it.vib = ''; syncCat(); };
   if (orig && layers[id]) { group.removeLayer(layers[id]); needDraw = true; }
   const armUi = () => { const b = $('armBox'); if (!b) return; b.style.display = it.arms > 0 ? '' : 'none'; $('armNote').textContent = it.armLen > 0 ? `Bras de ${it.armLen.toFixed(1).replace('.', ',')} m, répartis à ${Math.round(360 / it.arms)}° les uns des autres.` : 'Touchez le bouton puis l\'endroit où arrive la pointe d\'un bras : les autres se placent à angles égaux.'; };
@@ -2355,7 +2358,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796651781';
+const BUILD = '1796652029';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
