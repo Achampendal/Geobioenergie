@@ -1080,7 +1080,7 @@ function inPoly(c, poly) {
 }
 function activeMenhirs() {
   return S.items.filter(m => m.cat === 'menhir' && m.geom === 'point' && !S.hide[m.cat] && S.items.some(o =>
-    (o.geom === 'vortex' && map.distance(o.coords[0], m.coords[0]) <= 13) ||
+    (o.geom === 'vortex' && map.distance(o.coords[0], m.coords[0]) <= 2) ||
     (o.cat === 'courant' && o.geom === 'zone' && inPoly(m.coords[0], o.coords)))).map(m => m.coords[0]);
 }
 function deviate(it) {
@@ -2254,7 +2254,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796630646';
+const BUILD = '1796630938';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
