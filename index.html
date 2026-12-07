@@ -1173,7 +1173,7 @@ function tipFor(it) {
   let s = `<b>${esc(t)}</b>`;
   if (it.name) s += '<br>' + esc(it.name);
   if (it.vib) s += '<br>Couleur vibratoire : ' + esc(vibName(it.vib));
-  if (it.auteur) s += `<br><small>Relevé par ${esc(it.auteur)}${it.privacy === 'admin' ? ' · Admins seulement' : ''}</small>`;
+  if (it.auteur && showAuth()) s += `<br><small>Relevé par ${esc(it.auteur)}${it.privacy === 'admin' ? ' · Admins seulement' : ''}</small>`;
   return s;
 }
 function draw() {
@@ -1319,7 +1319,9 @@ function placeSelect(cur, ll) {
 const nearestPlace = ll => { let best = null, bd = 500; for (const p of S.places) { const d = map.distance(ll, [p.lat, p.lng]); if (d < bd) { bd = d; best = p.id; } } return best; };
 function dateLine(o) { return `<label class="f">Date du relevé<input id="fDate" type="date" value="${esc(o.date || today())}"></label>`; }
 function delBtn(id) { return id ? `<button class="btn del" id="sDel">Supprimer</button>` : ''; }
-function readOnly(x) { if (canEdit(x)) { if (!mine(x)) sheet.querySelector('h2').insertAdjacentHTML('afterend', `<p class="ro">Relevé de ${esc(x.auteur)} : vous le modifiez en tant qu'administrateur.</p>`); return; } sheet.querySelector('#sOk')?.remove(); sheet.querySelector('#sDel')?.remove(); sheet.querySelectorAll('input,select,textarea,.seg button').forEach(e => e.disabled = true); sheet.querySelector('h2').insertAdjacentHTML('afterend', `<p class="ro">Relevé de ${esc(x.auteur)} : vous pouvez le consulter${isUser() ? ' et donner votre avis' : ''}, seul son auteur peut le modifier.</p>`); }
+// protection des données : le nom de l'auteur n'est montré qu'aux contributeurs et aux administrateurs
+const showAuth = () => !isUser();
+function readOnly(x) { if (canEdit(x)) { if (!mine(x)) sheet.querySelector('h2').insertAdjacentHTML('afterend', `<p class="ro">Relevé de ${esc(x.auteur)} : vous le modifiez en tant qu'administrateur.</p>`); return; } sheet.querySelector('#sOk')?.remove(); sheet.querySelector('#sDel')?.remove(); sheet.querySelectorAll('input,select,textarea,.seg button').forEach(e => e.disabled = true); sheet.querySelector('h2').insertAdjacentHTML('afterend', `<p class="ro">${showAuth() ? 'Relevé de ' + esc(x.auteur) : 'Relevé de l\'équipe'} : vous pouvez le consulter${isUser() ? ' et donner votre avis' : ''}, seul son auteur peut le modifier.</p>`); }
 function wireDel(fn) { const b = sheet.querySelector('#sDel'); if (!b) return; b.onclick = () => { if (b.dataset.sure) { fn(); return; } b.dataset.sure = 1; b.textContent = 'Confirmer la suppression'; }; }
 
 /* cadrer l'objet ouvert : zoome si on est trop loin, sans dézoomer si on est déjà proche */
@@ -1414,7 +1416,7 @@ function openItem(id, work) {
   ${orig && canEdit(orig) && it.geom === 'ligne' && (sideDist(it) || (it.cuts || []).length) ? `<div class="row">${sideDist(it) ? '<button class="btn" id="sSides">Rendre les 2 lignes de niveau 2 indépendantes</button>' : ''}${(it.cuts || []).length ? `<button class="btn" id="sUncut">Retirer les coupures (${it.cuts.length})</button>` : ''}</div>` : ''}
   ${dateLine(it)}
   ${orig ? `<div id="photoBox"></div>` : ''}
-  ${it.auteur ? `<p class="note">Relevé par ${esc(it.auteur)}</p>` : ''}
+  ${it.auteur && showAuth() ? `<p class="note">Relevé par ${esc(it.auteur)}</p>` : ''}
   <div class="row" style="margin-top:14px"><button class="btn pri" id="sOk">Enregistrer</button><button class="btn" id="sX">${id ? 'Fermer' : 'Abandonner'}</button>${delBtn(id)}</div>`;
   sheet.classList.add('open'); sheet.dataset.panel = '';
   const vibUi = () => {
@@ -1475,7 +1477,7 @@ function renderNetVotes(it) {
   const grp = (k, title, list, orig) => {
     const my = (S.votes[voteId(it.id, k)] || {}).color, all = kVotes(it.id, k), total = all.length, sum = kSummary(it.id, k);
     const canSee = !!my || isAdmin() || (S.me && it.auteur === S.me);
-    return `<h3>${title}</h3><p class="note">Relevé par ${esc(it.auteur || 'son auteur')} : <b>${esc(orig)}</b>.</p>
+    return `<h3>${title}</h3><p class="note">${showAuth() ? 'Relevé par ' + esc(it.auteur || 'son auteur') : 'Relevé d\'origine'} : <b>${esc(orig)}</b>.</p>
     <div class="vgrid vib">${list.map(([v, n, c]) => `<button type="button" data-k="${k}" data-v="${v}" class="${v === my ? 'on' : ''} dk" style="background:${c}">${n}</button>`).join('')}</div>
     ${canSee ? (total ? `<p class="note">Avis de ${total} personne${total > 1 ? 's' : ''}</p>` + list.filter(c => sum[c[0]]).sort((a, b) => sum[b[0]] - sum[a[0]]).map(([v, n, c]) => `<div class="vbar"><span>${n}</span><span><i style="width:${Math.max(4, Math.round(sum[v] / total * 100))}%;background:${c}"></i></span><b>${sum[v]} · ${Math.round(sum[v] / total * 100)} %</b></div>`).join('') : '<p class="note">Aucun avis pour l\'instant.</p>')
       : `<p class="note">${total ? total + ' avis déjà donné' + (total > 1 ? 's' : '') + '. ' : ''}Les résultats s'affichent une fois votre propre avis donné.</p>`}`;
@@ -1620,7 +1622,7 @@ function plistHtml() {
   const list = S.places.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(p => {
     const its = S.items.filter(i => i.placeId === p.id), ims = S.images.filter(m => m.placeId === p.id);
     if (!vis([p.lat, p.lng]) && !its.some(itVis) && !ims.some(imVis)) return '';
-    return grp('p_' + p.id, esc(p.name || 'Lieu sans nom'), esc(p.type || '') + (p.auteur ? ' · ' + esc(p.auteur) : ''),
+    return grp('p_' + p.id, esc(p.name || 'Lieu sans nom'), esc(p.type || '') + (p.auteur && showAuth() ? ' · ' + esc(p.auteur) : ''),
       `<button data-go="${esc(p.id)}"><span class="sw" style="background:var(--acc)"></span><span>Fiche du lieu<small>Voir sur la carte et modifier</small></span></button>` + its.map(itemBtn).join('') + ims.map(imgBtn).join(''), its.length + ims.length);
   }).join('') + (() => {
     const its = S.items.filter(i => !known.has(i.placeId) && itVis(i)), ims = S.images.filter(m => !known.has(m.placeId) && imVis(m));
@@ -1659,18 +1661,22 @@ $('bData').onclick = () => {
   <h3>Niveau d'accès</h3>
   <p class="note">${S.code ? 'Vous êtes <b>' + (ROLE_N[S.role] || 'Acteur') + '</b>.' : 'Pas encore relié à l\'équipe.'} Pour passer à un autre niveau, entrez le code reçu.</p>
   <div class="row"><button class="btn" id="xCode">${S.code ? 'Changer de code' : 'Rejoindre l\'équipe'}</button></div>
+  <div style="${isUser() ? 'display:none' : ''}">
   <h3>Échange par fichier</h3>
   <p class="note">Sans connexion ou hors équipe : envoyez vos relevés par mail ou WhatsApp, le destinataire touche « Importer ».</p>
   <div class="row"><button class="btn pri" id="xShare">Envoyer mes relevés</button><button class="btn" id="xImp2">Importer des relevés reçus</button></div>
+  </div>
   <h3>Sur le terrain sans réseau</h3>
   <p class="note">L'application et vos relevés marchent sans réseau ; ce que vous ajoutez part tout seul au retour du réseau. Pour avoir aussi le fond de carte, placez la carte sur la zone de terrain puis touchez le bouton.</p>
   <div class="row"><button class="btn pri" id="xOff">Préparer la zone affichée</button></div>
+  <div style="${isUser() ? 'display:none' : ''}">
   <h3>Exporter et sauvegarder</h3>
   <label class="f">Quoi exporter ?</label>${seg('xScope', [['tout', 'Tout exporter'], ['rect', 'Sélection par rectangle']], S.xScope || 'tout')}
   <p class="note" style="margin-top:6px">Avec « Sélection par rectangle », choisissez le format puis tracez un rectangle sur la carte (au doigt ou à la souris).</p>
   <label class="chk"><input type="checkbox" id="anon">Version anonymisée (sans les lieux privés ni leurs phénomènes, sans noms ni notes)</label>
   <div class="row"><button class="btn pri" id="xGeo">GeoJSON</button><button class="btn" id="xXlsx">Excel</button><button class="btn" id="xCsv">CSV</button><button class="btn" id="xImp">Importer…</button></div>
   <p class="note">Le GeoJSON s'ouvre dans QGIS, Google Earth ou map.geo.admin.ch. Gardez-en une copie : c'est aussi votre sauvegarde, à réimporter sur un autre appareil.${canStore ? '' : ' Ce navigateur ne garde pas les relevés : exportez avant de fermer.'}</p>
+  </div>
   <div class="row"><button class="btn" id="sX">Fermer</button>${isAdmin() ? '<button class="btn" id="xAdm">Administration</button>' : ''}</div>`;
   sheet.classList.add('open'); sheet.dataset.panel = 'data';
   if ($('xAdm')) $('xAdm').onclick = openAdmin;
@@ -2388,7 +2394,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796661915';
+const BUILD = '1796662547';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
