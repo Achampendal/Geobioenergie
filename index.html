@@ -1298,7 +1298,11 @@ $('tools').onclick = e => { const b = e.target.closest('button'); if (!b) return
 /* ---------- fiches ---------- */
 const sheet = $('sheet');
 let pending = null;
-const sheetMO = new MutationObserver(() => { sheet.scrollTop = 0; }); sheetMO.observe(sheet, {childList:true});
+const sheetMO = new MutationObserver(() => {
+  sheet.scrollTop = 0;
+  // croix de fermeture en haut à droite sur toutes les fiches (les boutons du bas restent)
+  if (!sheet.querySelector(':scope > .xtop') && $('sX')) { const x = document.createElement('button'); x.className = 'xtop'; x.setAttribute('aria-label', 'Fermer'); x.textContent = '×'; x.onclick = () => $('sX')?.click(); sheet.prepend(x); }
+}); sheetMO.observe(sheet, {childList:true});
 let needDraw = false;
 function closeSheet() { if (needDraw) { needDraw = false; setTimeout(draw, 0); } sheet.classList.remove('open'); sheet.dataset.panel = ''; pending = null; if (!mode) temp.clearLayers(); }
 function seg(name, opts, val) { return `<div class="seg" data-seg="${name}">${opts.map(([v, t]) => `<button type="button" data-v="${esc(v)}" class="${v === val ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>`; }
@@ -2382,7 +2386,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796660822';
+const BUILD = '1796661877';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
