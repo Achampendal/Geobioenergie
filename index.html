@@ -1154,7 +1154,7 @@ function updHint() {
   if (!mode) { h.style.display = 'none'; return; }
   if (mode === 'regle') {
     let tot = 0; for (let i = 1; i < pts.length; i++) tot += map.distance(pts[i - 1], pts[i]);
-    $('hintTxt').innerHTML = pts.length < 2 ? 'Règle : touchez la carte au point de départ, puis à chaque point suivant.' : `Distance : <b>${fmtDist(tot)}</b>` + (pts.length > 2 ? ` (dernier tronçon ${fmtDist(map.distance(pts[pts.length - 2], pts[pts.length - 1]))})` : '');
+    $('hintTxt').innerHTML = pts.length < 2 ? 'Règle : touchez la carte au point de départ, puis à chaque point suivant. Glissez un point pour le déplacer.' : `Distance : <b>${fmtDist(tot)}</b>` + (pts.length > 2 ? ` (dernier tronçon ${fmtDist(map.distance(pts[pts.length - 2], pts[pts.length - 1]))})` : '');
     $('hintBtns').innerHTML = `<button class="btn" data-h="undo" ${pts.length ? '' : 'disabled'}>Retirer le dernier</button><button class="btn" data-h="clear" ${pts.length ? '' : 'disabled'}>Effacer</button><button class="btn pri" data-h="quit">Fermer la règle</button>`;
     h.style.display = 'block'; return;
   }
@@ -1181,10 +1181,12 @@ const fmtDist = d => d < 100 ? d.toFixed(2).replace('.', ',') + ' m' : d < 1000 
 function preview() {
   temp.clearLayers();
   if (mode === 'regle') {
-    if (pts.length > 1) L.polyline(pts, {color:'#f3b23c', weight:3, dashArray:'8 6', interactive:false}).addTo(temp);
-    let tot = 0;
-    pts.forEach((p, i) => { if (i) tot += map.distance(pts[i - 1], p); const m = L.circleMarker(p, {radius:5, color:'#1b1404', weight:2, fillColor:'#f3b23c', fillOpacity:1, interactive:false}).addTo(temp); if (i) m.bindTooltip(fmtDist(tot), {permanent:true, direction:'right', offset:[8, 0], className:'rlab'}); });
-    updHint(); return;
+    const line = L.polyline(pts, {color:'#f3b23c', weight:3, dashArray:'8 6', interactive:false}).addTo(temp);
+    const ic = L.divIcon({className:'', iconSize:[30, 30], iconAnchor:[15, 15], html:'<div style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;cursor:move"><div style="width:14px;height:14px;border-radius:50%;background:#f3b23c;border:2px solid #1b1404"></div></div>'});
+    const ms = pts.map(p => L.marker(p, {icon:ic, draggable:true, zIndexOffset:2500}).addTo(temp));
+    const labels = () => { let tot = 0; ms.forEach((m, i) => { if (!i) return; tot += map.distance(pts[i - 1], pts[i]); if (m.getTooltip()) m.setTooltipContent(fmtDist(tot)); else m.bindTooltip(fmtDist(tot), {permanent:true, direction:'right', offset:[10, 0], className:'rlab'}); }); };
+    ms.forEach((m, i) => { m.on('drag', e => { const ll = e.target.getLatLng(); pts[i] = [ll.lat, ll.lng]; line.setLatLngs(pts); labels(); updHint(); }); m.on('click', e => L.DomEvent.stop(e)); });
+    labels(); updHint(); return;
   }
   const col = CATS[DEF_CAT[mode]].c;
   if (pts.length > 1) (mode === 'zone' ? L.polygon(pts, {color:col, weight:3, fillOpacity:.2}) : L.polyline(pts, {color:col, weight:4})).addTo(temp);
@@ -2212,7 +2214,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796630240';
+const BUILD = '1796630407';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
