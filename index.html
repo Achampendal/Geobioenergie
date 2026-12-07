@@ -933,7 +933,7 @@ if (!Array.isArray(S.news)) S.news = [];
 if (!S.photos || typeof S.photos !== 'object') S.photos = {};
 const NEWS_K = {lieu:'Lieu', image:'Relevé en image'};
 function newsNote(r, isNew) {
-  if (!isAdmin() || r.supprime || !['lieu', 'phenomene', 'image'].includes(r.objet)) return;
+  if (!S.code || r.supprime || (r.data && r.data.privacy === 'admin' && !isAdmin()) || !['lieu', 'phenomene', 'image'].includes(r.objet)) return;
   if (S.me && geoNom(r.auteur) === geoNom(S.me)) return;
   S.news = S.news.filter(n => n.id !== r.id);
   S.news.push({id:r.id, objet:r.objet, auteur:r.auteur || '', quand:r.maj || Date.now(), nouveau:!!isNew});
@@ -943,7 +943,7 @@ const geoNom = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
 function newsBadge() {
   const b = $('bNews'); if (!b) return;
   S.news = S.news.filter(n => S.places.some(x => x.id === n.id) || S.items.some(x => x.id === n.id) || S.images.some(x => x.id === n.id));
-  b.style.display = isAdmin() ? '' : 'none'; if ($('bVis')) $('bVis').style.display = isAdmin() ? '' : 'none';
+  b.style.display = S.code ? '' : 'none'; if ($('bVis')) $('bVis').style.display = isAdmin() ? '' : 'none';
   const nb = $('nb'); nb.textContent = S.news.length > 99 ? '99+' : S.news.length; nb.style.display = S.news.length ? 'block' : 'none';
 }
 function newsLabel(n) {
@@ -956,7 +956,7 @@ function openNews() {
   const list = S.news.slice().sort((a, b) => b.quand - a.quand);
   const when = t => new Date(t).toLocaleString('fr-CH', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
   sheet.innerHTML = `<button class="xtop" id="sX2" aria-label="Fermer">×</button><h2>Nouveautés de l'équipe</h2>
-  ${list.length ? `<p class="note">Touchez une ligne pour aller voir sur la carte.</p>` + list.map(n => `<button class="nrow" data-n="${esc(n.id)}"><span><b>${esc(newsLabel(n))}</b><small>${n.nouveau ? 'Ajouté' : 'Modifié'} par ${esc(n.auteur || '?')}, le ${when(n.quand)}</small></span></button>`).join('') : '<p class="note">Rien de nouveau depuis votre dernière visite.</p>'}
+  ${list.length ? `<p class="note">Touchez une ligne pour aller voir sur la carte.</p>` + list.map(n => `<button class="nrow" data-n="${esc(n.id)}"><span><b>${esc(newsLabel(n))}</b><small>${n.nouveau ? 'Ajouté' : 'Modifié'}${showAuth() && n.auteur ? ' par ' + esc(n.auteur) : ''} le ${when(n.quand)}</small></span></button>`).join('') : '<p class="note">Rien de nouveau depuis votre dernière visite.</p>'}
   <div class="row" style="margin-top:14px">${list.length ? '<button class="btn pri" id="nAll">Tout marquer comme vu</button>' : ''}<button class="btn" id="sX">Fermer</button></div>`;
   sheet.classList.add('open'); sheet.dataset.panel = 'news';
   $('sX').onclick = $('sX2').onclick = closeSheet;
@@ -2410,7 +2410,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796664206';
+const BUILD = '1796672619';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
