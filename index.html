@@ -929,6 +929,7 @@ const isAdmin = () => !!S.code && S.role === 'admin';
 const canEdit = x => !isUser() && (mine(x) || isAdmin());
 /* nouveautés des autres, pour les administrateurs */
 if (!Array.isArray(S.news)) S.news = [];
+if (!S.photos || typeof S.photos !== 'object') S.photos = {};
 const NEWS_K = {lieu:'Lieu', image:'Relevé en image'};
 function newsNote(r, isNew) {
   if (!isAdmin() || r.supprime || !['lieu', 'phenomene', 'image'].includes(r.objet)) return;
@@ -1193,7 +1194,7 @@ function draw() {
       ly.on('dragend', e => { const ll = e.target.getLatLng(); it.coords = [[ll.lat, ll.lng]]; touch(it, 'phenomene'); save(); if (it.cat === 'menhir') draw(); });
     } else ly = shapeOf(it);
     ly.on('click', ev => { if (mode === 'coupure' && !cutPts && it.geom === 'ligne') { L.DomEvent.stop(ev); if (!canEdit(it)) { toast('Vous ne pouvez couper que vos propres lignes'); return; } cutSel.has(it.id) ? cutSel.delete(it.id) : cutSel.add(it.id); preview(); return; } if (mode || tipWork || (typeof editing !== 'undefined' && editing)) { if (ev.target instanceof L.Marker) map.fire('click', {latlng:ev.latlng}); return; } L.DomEvent.stop(ev); objHit = Date.now(); openItem(it.id); });
-    ly.bindTooltip(tipFor(it), {sticky:it.geom !== 'point', direction:'top', offset:it.geom === 'point' ? [0, -14] : [0, -8]});
+    ly.bindTooltip(() => tipFor(it) + (photoUrl[it.id] ? `<img src="${photoUrl[it.id]}" alt="" style="display:block;max-width:180px;max-height:140px;margin-top:6px;border-radius:6px">` : ''), {sticky:it.geom !== 'point', direction:'top', offset:it.geom === 'point' ? [0, -14] : [0, -8]});
     ly.addTo(group); layers[it.id] = ly; fadeLayer(ly, fadeF(it.id));
   }
 }
@@ -1403,6 +1404,7 @@ function openItem(id, work) {
   ${it.geom !== 'point' && (!orig || canEdit(orig)) ? '<p class="note">Pour déplacer cet objet en entier, faites glisser la poignée ✥ au centre de l\'objet, puis touchez « Enregistrer ».' + (it.geom === 'ligne' ? ' Pour déplacer une extrémité, faites glisser son petit carré blanc.' : '') + '</p>' : ''}
   ${orig && canEdit(orig) && it.geom === 'ligne' && (sideDist(it) || (it.cuts || []).length) ? `<div class="row">${sideDist(it) ? '<button class="btn" id="sSides">Rendre les 2 lignes de niveau 2 indépendantes</button>' : ''}${(it.cuts || []).length ? `<button class="btn" id="sUncut">Retirer les coupures (${it.cuts.length})</button>` : ''}</div>` : ''}
   ${dateLine(it)}
+  ${orig ? `<div id="photoBox"></div>` : ''}
   ${it.auteur ? `<p class="note">Relevé par ${esc(it.auteur)}</p>` : ''}
   <div class="row" style="margin-top:14px"><button class="btn pri" id="sOk">Enregistrer</button><button class="btn" id="sX">${id ? 'Fermer' : 'Abandonner'}</button>${delBtn(id)}</div>`;
   sheet.classList.add('open'); sheet.dataset.panel = '';
@@ -1442,7 +1444,7 @@ function openItem(id, work) {
     let tgt = orig;
     if (orig) Object.assign(orig, it); else { it.id = uid(); S.items.push(it); tgt = it; }
     if (!tgt.auteur) tgt.auteur = S.me;
-    touch(tgt, 'phenomene');
+    touch(tgt, 'phenomene'); if (S.photos[tgt.id]) S.dirty['photo:' + tgt.id] = 'photo';
     save(); closeSheet(); draw(); toast(tgt.privacy === 'prive' ? 'Enregistré en privé, sur cet appareil seulement' : tgt.privacy === 'admin' ? 'Enregistré, visible des Admins seulement' : 'Phénomène enregistré');
   };
   $('sX').onclick = closeSheet;
@@ -1452,10 +1454,11 @@ function openItem(id, work) {
     for (const sgn of [1, -1]) { const n = Object.assign(JSON.parse(JSON.stringify(it)), {id:uid(), level:2, name:'', notes:'', coords:offsetLine(it.coords, sgn * d), auteur:S.me || it.auteur}); delete n.noSides; S.items.push(n); touch(n, 'phenomene'); }
     it.noSides = true; Object.assign(orig, it); touch(orig, 'phenomene'); save(); closeSheet(); draw(); toast('Les 2 lignes de niveau 2 sont maintenant des lignes à part : touchez-les pour les modifier');
   };
+  if (orig) renderPhoto(orig);
   if (orig) readOnly(orig);
   if (id) wireVop(id, f => fadeLayer(temp, f));
   if ($('voteBox')) { if (!canEdit(orig)) sheet.querySelector('.ro')?.after($('voteBox')); renderVotes(orig); }
-  wireDel(() => { S.items = S.items.filter(x => x.id !== id); tomb(id, 'phenomene'); save(); closeSheet(); draw(); toast('Phénomène supprimé'); });
+  wireDel(() => { S.items = S.items.filter(x => x.id !== id); tomb(id, 'phenomene'); if (S.photos[id]) { delete S.photos[id]; delete photoUrl[id]; idb.del('photo:' + id); S.dirty['photo:' + id] = 'photo'; } save(); closeSheet(); draw(); toast('Phénomène supprimé'); });
 }
 
 function renderNetVotes(it) {
@@ -1954,6 +1957,41 @@ async function fileToCanvas(file) {
     return cv;
   } finally { URL.revokeObjectURL(url); }
 }
+/* ---------- photo d'information (illustration d'un objet, jamais posée sur la carte) ---------- */
+const photoUrl = {};
+async function loadPhoto(itemId) { if (!S.photos[itemId]) { delete photoUrl[itemId]; return null; } if (!photoUrl[itemId]) { const s = await idb.get('photo:' + itemId); if (s) photoUrl[itemId] = s; } return photoUrl[itemId] || null; }
+function renderPhoto(it) {
+  const box = $('photoBox'); if (!box) return;
+  const ed = canEdit(it), has = !!S.photos[it.id];
+  box.innerHTML = `<label class="f">Photo d'information</label>${has ? '<img id="phImg" alt="" style="display:block;max-width:100%;max-height:320px;border-radius:10px;margin:4px 0 8px;cursor:zoom-in">' : (ed ? '' : '<p class="note">Aucune photo.</p>')}
+    ${ed ? `<div class="row"><button class="btn" id="phAdd">${has ? 'Changer la photo' : 'Ajouter une photo'}</button>${has ? '<button class="btn" id="phDel">Retirer la photo</button>' : ''}</div><p class="note">Pour illustrer l'objet (pas un relevé) : elle apparaît ici et dans l'infobulle, jamais sur la carte. Allégée automatiquement à 250 Ko.</p>` : ''}`;
+  if (has) loadPhoto(it.id).then(s => { const im = $('phImg'); if (im && s) { im.src = s; im.onclick = () => window.open(s, '_blank'); } });
+  if ($('phDel')) $('phDel').onclick = () => { delete S.photos[it.id]; delete photoUrl[it.id]; idb.del('photo:' + it.id); S.dirty['photo:' + it.id] = 'photo'; save(); renderPhoto(it); toast('Photo retirée'); };
+  if ($('phAdd')) $('phAdd').onclick = () => {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+    inp.onchange = async () => {
+      const f = inp.files[0]; if (!f) return;
+      try {
+        toast('Préparation de la photo…');
+        const {blob} = await compress(await fileToCanvas(f), 250000), src = await dataUrl(blob);
+        await idb.set('photo:' + it.id, src); photoUrl[it.id] = src;
+        S.photos[it.id] = {maj:Date.now(), auteur:S.me || ''}; S.dirty['photo:' + it.id] = 'photo'; save();
+        renderPhoto(it); toast(`Photo ajoutée (${Math.round(blob.size / 1024)} Ko)`);
+      } catch (e) { toast('Photo illisible ou trop lourde'); }
+    };
+    inp.click();
+  };
+}
+async function applyPhoto(r) {
+  const itemId = r.id.slice(6), loc = S.photos[itemId];
+  if (loc && (loc.maj || 0) >= r.maj) return false;
+  if (S.dirty[r.id]) return false;
+  if (r.supprime || !r.data || typeof r.data.src !== 'string' || !/^data:image\/(webp|png|jpeg);base64,/.test(r.data.src)) {
+    if (!loc) return false; delete S.photos[itemId]; delete photoUrl[itemId]; await idb.del(r.id); return true;
+  }
+  await idb.set(r.id, r.data.src); photoUrl[itemId] = r.data.src; S.photos[itemId] = {maj:r.maj, auteur:r.auteur || ''}; return true;
+}
+for (const k in S.photos) loadPhoto(k);
 const blobOf = (cv, type, q) => new Promise(ok => cv.toBlob(b => ok(b), type, q));
 const dataUrl = b => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); });
 async function compress(src, limit = 200000) {
@@ -2190,6 +2228,11 @@ async function rpc(fn, body) {
 }
 async function rowFor(id, kind) {
   if (kind === 'avis') { const v = S.votes[id]; if (!v) return null; return {id, objet:'avis', data:{item:v.item, color:v.color, name:v.name, k:v.k || ''}, auteur:v.name || '', maj:v.maj || 0, supprime:!v.color}; }
+  if (kind === 'photo') {
+    const itemId = id.slice(6), it = S.items.find(x => x.id === itemId), ph = S.photos[itemId], src = ph && it && it.privacy !== 'prive' ? await idb.get(id) : null;
+    if (!src) return {id, objet:'image', supprime:true, data:{photo:true, item:itemId}, auteur:(ph && ph.auteur) || S.me || '', maj:Date.now()};
+    return {id, objet:'image', data:{photo:true, item:itemId, src, privacy:it.privacy || 'partage'}, auteur:ph.auteur || S.me || '', maj:ph.maj};
+  }
   if (kind === 'image') {
     const m = S.images.find(x => x.id === id); if (!m) return null;
     if (m.privacy === 'prive') return {id, objet:'image', supprime:true, auteur:m.auteur || S.me || '', maj:m.maj || Date.now()};
@@ -2210,6 +2253,7 @@ async function rowFor(id, kind) {
   return {id, objet:'phenomene', data:d, auteur:it.auteur || '', maj:it.maj || 0};
 }
 function applyRow(r) {
+  if (r.objet === 'image' && r.id.startsWith('photo:')) return applyPhoto(r);
   if (r.objet === 'image') return applyImage(r);
   if (r.objet === 'avis') { const loc = S.votes[r.id]; if (loc && (loc.maj || 0) >= r.maj) return false; const d = r.data || {}; S.votes[r.id] = {id:r.id, item:String(d.item || ''), k:String(d.k || ''), color:r.supprime ? '' : String(d.color || ''), name:String(d.name || r.auteur || ''), maj:r.maj}; return false; }
   const coll = r.objet === 'lieu' ? S.places : S.items, i = coll.findIndex(x => x.id === r.id), loc = coll[i];
@@ -2233,7 +2277,7 @@ async function sync() {
     if (isUser()) ids = ids.filter(id => S.dirty[id] === 'avis');
     if (dbVersion < 2) ids = ids.filter(id => !/image$/.test(S.dirty[id]));
     if (dbVersion < 3) ids = ids.filter(id => S.dirty[id] !== 'avis');
-    if (dbVersion < 5) ids = ids.filter(id => !(S.items.concat(S.places, S.images).find(x => x.id === id) || {}).privacy?.startsWith('admin'));
+    if (dbVersion < 5) ids = ids.filter(id => !(S.items.concat(S.places, S.images).find(x => x.id === id.replace(/^photo:/, '')) || {}).privacy?.startsWith('admin'));
     let batch = [], size = 0;
     const flush = async () => { if (batch.length) { await rpc('geobio_ecrire', {p_code:S.code, p_rows:batch.map(b => b.row)}); nSent += batch.filter(b => !b.row.supprime).length; } batch.forEach(b => { if (S.dirty[b.id] === b.kind) delete S.dirty[b.id]; }); batch = []; size = 0; };
     for (const id of ids) {
@@ -2311,7 +2355,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796647940';
+const BUILD = '1796651781';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
