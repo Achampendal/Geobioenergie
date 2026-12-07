@@ -1036,13 +1036,44 @@ function shapeOf(it, preview) {
     return g;
   }
   if (it.geom === 'vortex') return L.featureGroup([L.polyline(vortexPath(it.coords[0]), {color:it.color, weight:3, opacity:.95, lineCap:'round'}), L.circleMarker(it.coords[0], {radius:5, color:'#fff', weight:2, fillColor:it.color, fillOpacity:1})]);
-  if (it.geom === 'ligne') return L.polyline(it.coords, st);
+  if (it.geom === 'ligne') {
+    const main = L.polyline(it.coords, st); main._lvl = it.level;
+    const d = isNet(it) && it.level === 3 && NETDIM[it.cat] ? NETDIM[it.cat].eo2 / 2 : 0;
+    if (!d || it.coords.length < 2) return main;
+    const g = L.featureGroup([main]), s2 = Object.assign({}, st, {weight:lineWeight(it, 2)}, st.dashArray ? {dashArray:dashFor(lineWeight(it, 2))} : {});
+    for (const sgn of [1, -1]) { const l = L.polyline(offsetLine(it.coords, sgn * d), s2); l._lvl = 2; g.addLayer(l); }
+    return g;
+  }
   if (it.geom === 'zone') return L.polygon(it.coords, st);
   return L.marker(it.coords[0], {icon:icons.point(it)});
 }
 const mpp = () => 40075016.686 * Math.cos(map.getCenter().lat * Math.PI / 180) / Math.pow(2, map.getZoom() + 8);
 const LVW = [0, 2, 5, 9, 14, 20];
-const lineWeight = it => isNet(it) && it.level ? LVW[it.level] || 4 : 4;
+/* largeur réelle (m) par niveau 1 à 5 et espacement Est-Ouest du niveau 2 (m), d'après les fiches Ressources */
+const NETDIM = {
+  hartmann:{w:[0, .21, .40, .40, .83, 1.25], eo2:15.00},
+  palm:{w:[0, .36, .60, .83, 1.25, 1.25], eo2:39.10},
+  peyre:{w:[0, .40, .83, 1.25, 1.25, 2.40], eo2:58.50},
+  curry:{w:[0, .40, .60, .83, 1.25, 2.40], eo2:20.60},
+  wittmann:{w:[0, .50, .70, .83, 1.25, 1.25], eo2:50.70},
+};
+const lineWeight = (it, lvl) => {
+  lvl = lvl || it.level;
+  if (!isNet(it) || !lvl) return 4;
+  const m = NETDIM[it.cat] && NETDIM[it.cat].w[lvl];
+  return m ? Math.max(2, m / mpp()) : LVW[lvl] || 4;
+};
+// ligne parallèle à d mètres (d > 0 : à gauche dans le sens du tracé)
+function offsetLine(cs, d) {
+  const c0 = cs[0], xy = cs.map(p => dxy(c0, p)), n = xy.length, nm = [];
+  for (let i = 0; i < n - 1; i++) { const dx = xy[i + 1][0] - xy[i][0], dy = xy[i + 1][1] - xy[i][1], L0 = Math.hypot(dx, dy) || 1; nm.push([-dy / L0, dx / L0]); }
+  return xy.map((p, i) => {
+    const a = nm[Math.max(0, i - 1)], b = nm[Math.min(n - 2, i)];
+    let nx = a[0] + b[0], ny = a[1] + b[1]; const k = Math.hypot(nx, ny) || 1; nx /= k; ny /= k;
+    const cosh = Math.max(0.3, nx * b[0] + ny * b[1]);
+    return off(c0, p[0] + nx * d / cosh, p[1] + ny * d / cosh);
+  });
+}
 
 /* ---------- rendu ---------- */
 const group = L.layerGroup().addTo(map);
@@ -1050,7 +1081,7 @@ const layers = {};
 const placeName = id => (S.places.find(p => p.id === id) || {}).name || '';
 function styleFor(it) {
   const unk = isNet(it) && it.polarity === 'neg';
-  return {color:it.color, weight:it.geom === 'ligne' ? lineWeight(it) : 3, opacity:.9, dashArray:unk ? (it.width > 0 ? '14 10' : '10 8') : null, fillColor:it.geom === 'zone' ? (it.fill || it.color) : it.color, fillOpacity:it.geom === 'zone' ? (it.fillOp ?? .25) : .18, lineCap:'butt'};
+  return {color:it.color, weight:it.geom === 'ligne' ? lineWeight(it) : 3, opacity:.9, dashArray:unk ? dashFor(lineWeight(it)) : null, fillColor:it.geom === 'zone' ? (it.fill || it.color) : it.color, fillOpacity:it.geom === 'zone' ? (it.fillOp ?? .25) : .18, lineCap:'butt'};
 }
 /* transparence d'affichage personnelle (gardée sur cet appareil, ne change pas le relevé de son auteur) */
 if (!S.vop || typeof S.vop !== 'object') S.vop = {};
@@ -1101,7 +1132,9 @@ function draw() {
     ly.addTo(group); layers[it.id] = ly; fadeLayer(ly, fadeF(it.id));
   }
 }
-map.on('zoomend', () => { for (const it of S.items) if (it.geom === 'ligne' && layers[it.id]) layers[it.id].setStyle({weight:lineWeight(it)}); });
+const dashFor = w => Math.round(Math.max(10, w * 2.5)) + ' ' + Math.round(Math.max(8, w * 1.6));
+const reweigh = (ly, it) => { if (!ly) return; if (ly instanceof L.Polyline) { const w = lineWeight(it, ly._lvl); ly.setStyle({weight:w, dashArray:ly.options.dashArray ? dashFor(w) : null}); } else if (ly.eachLayer) ly.eachLayer(x => reweigh(x, it)); };
+map.on('zoomend', () => { for (const it of S.items) if (it.geom === 'ligne') reweigh(layers[it.id], it); });
 
 /* ---------- dessin ---------- */
 let mode = null, pts = [], temp = L.layerGroup().addTo(map);
@@ -2161,7 +2194,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796492050';
+const BUILD = '1796629973';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
