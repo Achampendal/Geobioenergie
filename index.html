@@ -1899,6 +1899,29 @@ const P3857 = L.CRS.EPSG3857;
 const toM = ll => { const p = P3857.project(L.latLng(ll)); return [p.x, p.y]; };
 const toLL = m => P3857.unproject(L.point(m[0], m[1]));
 let objHit = 0;
+/* toucher facilité : l'objet le plus proche du doigt, jusqu'à ~24 px (plus large sur écran tactile) */
+const TAP_TOL = matchMedia('(pointer: coarse)').matches ? 26 : 12;
+function nearObj(ll) {
+  const q = map.latLngToContainerPoint(ll), P = c => map.latLngToContainerPoint(c);
+  const segD = (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / l2)); return Math.hypot(a.x + t * dx - q.x, a.y + t * dy - q.y); };
+  const polyD = (cs, closed) => { const ps = cs.map(P); let d = Infinity; for (let i = 0; i < ps.length - (closed ? 0 : 1); i++) d = Math.min(d, segD(ps[i], ps[(i + 1) % ps.length])); return d; };
+  const pxPerM = map.latLngToContainerPoint(L.latLng(ll.lat, ll.lng + 1 / (KM * Math.cos(rad(ll.lat))))).x - q.x;
+  let best = null, bd = TAP_TOL;
+  const consider = (d, o) => { if (d < bd) { bd = d; best = o; } };
+  for (const p of S.places) if (layers[p.id]) consider(P([p.lat, p.lng]).distanceTo(q), {id:p.id, place:true});
+  for (const it of S.items) {
+    if (!layers[it.id]) continue;
+    const c = it.coords;
+    let d;
+    if (it.geom === 'point') d = P(c[0]).distanceTo(q);
+    else if (it.geom === 'ligne') { d = polyD(c, false); const sd = sideDist(it); if (sd) for (const s of [1, -1]) d = Math.min(d, polyD(offsetLine(c, s * sd), false)); }
+    else if (it.geom === 'zone') d = polyD(c, true);
+    else if (it.geom === 'cercle') d = Math.min(P(c[0]).distanceTo(q), Math.abs(P(c[0]).distanceTo(q) - (it.radius || 1) * pxPerM));
+    else if (it.geom === 'vortex') d = Math.max(0, P(c[0]).distanceTo(q) - 13 * pxPerM);
+    if (d != null) consider(d, {id:it.id});
+  }
+  return best;
+}
 /* toucher une image sur la carte ouvre sa fiche (la plus haute d'abord) */
 function imgAt(ll) {
   const p = toM(ll);
@@ -1912,6 +1935,7 @@ function imgAt(ll) {
 }
 map.on('click', e => {
   if (mode || tipWork || editing || Date.now() - objHit < 400) return;
+  const near = nearObj(e.latlng); if (near) { near.place ? openPlace(near.id) : openItem(near.id); return; }
   const m = imgAt(e.latlng); if (m) openImage(m.id);
 });
 const imgPt = (m, i, j) => [m.c[0] + (i - m.w / 2) * m.ux[0] + (j - m.h / 2) * m.uy[0], m.c[1] + (i - m.w / 2) * m.ux[1] + (j - m.h / 2) * m.uy[1]];
@@ -2358,7 +2382,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796652029';
+const BUILD = '1796660822';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
