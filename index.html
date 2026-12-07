@@ -1039,7 +1039,7 @@ function shapeOf(it, preview) {
   }
   if (it.geom === 'vortex') return L.featureGroup([L.polyline(vortexPath(it.coords[0]), {color:it.color, weight:3, opacity:.95, lineCap:'round'}), L.circleMarker(it.coords[0], {radius:5, color:'#fff', weight:2, fillColor:it.color, fillOpacity:1})]);
   if (it.geom === 'ligne') {
-    const main = L.polyline(it.coords, st); main._lvl = it.level;
+    const dv = deviate(it), main = L.polyline(dv, dv === it.coords ? st : Object.assign({}, st, {smoothFactor:0.3})); main._lvl = it.level;
     const d = isNet(it) && it.level === 3 && NETDIM[it.cat] ? NETDIM[it.cat].eo1 / 2 : 0;
     if (!d || it.coords.length < 2) return main;
     const g = L.featureGroup([main]), s2 = Object.assign({}, st, {weight:lineWeight(it, 2)}, st.dashArray ? {dashArray:dashFor(lineWeight(it, 2))} : {});
@@ -1066,6 +1066,46 @@ const lineWeight = (it, lvl) => {
   return m ? Math.max(2, m / mpp()) : LVW[lvl] || 4;
 };
 // ligne parallèle à d mètres (d > 0 : à gauche dans le sens du tracé)
+/* Menhir « activé » : un menhir sur lequel se trouve un vortex ou un courant tellurique.
+   Les lignes Hartmann de niveau 1 qui passent près de lui le contournent à 4 m, puis reprennent peu à peu leur tracé droit.
+   Effet d'affichage seulement : le tracé enregistré reste droit. */
+const DEV_R = 4, DEV_L = 8, DEV_MAX = 15;
+function inPoly(c, poly) {
+  let ins = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a[0] > c[0]) !== (b[0] > c[0]) && c[1] < (b[1] - a[1]) * (c[0] - a[0]) / (b[0] - a[0]) + a[1]) ins = !ins;
+  }
+  return ins;
+}
+function activeMenhirs() {
+  return S.items.filter(m => m.cat === 'menhir' && m.geom === 'point' && !S.hide[m.cat] && S.items.some(o =>
+    (o.geom === 'vortex' && map.distance(o.coords[0], m.coords[0]) <= 13) ||
+    (o.cat === 'courant' && o.geom === 'zone' && inPoly(m.coords[0], o.coords)))).map(m => m.coords[0]);
+}
+function deviate(it) {
+  if (it.cat !== 'hartmann' || it.level !== 1 || it.coords.length < 2) return it.coords;
+  const ms = activeMenhirs(); if (!ms.length) return it.coords;
+  const c0 = it.coords[0], P = it.coords.map(p => dxy(c0, p)), M = ms.map(m => dxy(c0, m));
+  const near = M.some(m => { for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((m[0] - a[0]) * dx + (m[1] - a[1]) * dy) / l2)); if (Math.hypot(a[0] + t * dx - m[0], a[1] + t * dy - m[1]) < DEV_MAX) return true; } return false; });
+  if (!near) return it.coords;
+  const out = [];
+  for (let i = 0; i < P.length - 1; i++) {
+    const a = P[i], b = P[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+    const steps = Math.max(1, Math.ceil(len / 0.5));
+    for (let k = i ? 1 : 0; k <= steps; k++) {
+      let x = a[0] + dx * k / steps, y = a[1] + dy * k / steps;
+      for (const m of M) {
+        const rx = x - m[0], ry = y - m[1], t = rx * ux + ry * uy, d = rx * nx + ry * ny, ad = Math.abs(d);
+        if (ad >= DEV_MAX) continue;
+        const s = d < 0 ? -1 : 1, push = (Math.sqrt(d * d + DEV_R * DEV_R) - ad) * Math.exp(-((t / DEV_L) ** 2)) * (1 - ad / DEV_MAX);
+        x += s * push * nx; y += s * push * ny;
+      }
+      out.push(off(c0, x, y));
+    }
+  }
+  return out;
+}
 function offsetLine(cs, d) {
   const c0 = cs[0], xy = cs.map(p => dxy(c0, p)), n = xy.length, nm = [];
   for (let i = 0; i < n - 1; i++) { const dx = xy[i + 1][0] - xy[i][0], dy = xy[i + 1][1] - xy[i][1], L0 = Math.hypot(dx, dy) || 1; nm.push([-dy / L0, dx / L0]); }
@@ -1127,7 +1167,7 @@ function draw() {
     let ly;
     if (it.geom === 'point') {
       ly = L.marker(it.coords[0], {icon:icons.point(it), draggable:canEdit(it), title:it.name || CATS[it.cat].n});
-      ly.on('dragend', e => { const ll = e.target.getLatLng(); it.coords = [[ll.lat, ll.lng]]; touch(it, 'phenomene'); save(); });
+      ly.on('dragend', e => { const ll = e.target.getLatLng(); it.coords = [[ll.lat, ll.lng]]; touch(it, 'phenomene'); save(); if (it.cat === 'menhir') draw(); });
     } else ly = shapeOf(it);
     ly.on('click', ev => { if (mode || tipWork || (typeof editing !== 'undefined' && editing)) { if (ev.target instanceof L.Marker) map.fire('click', {latlng:ev.latlng}); return; } L.DomEvent.stop(ev); objHit = Date.now(); openItem(it.id); });
     ly.bindTooltip(tipFor(it), {sticky:it.geom !== 'point', direction:'top', offset:it.geom === 'point' ? [0, -14] : [0, -8]});
@@ -2214,7 +2254,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796630407';
+const BUILD = '1796630646';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
