@@ -1068,11 +1068,11 @@ function shapeOf(it, preview) {
   }
   if (it.geom === 'vortex') return L.featureGroup([L.polyline(vortexPath(it.coords[0]), {color:it.color, weight:3, opacity:.95, lineCap:'round'}), L.circleMarker(it.coords[0], {radius:5, color:'#fff', weight:2, fillColor:it.color, fillOpacity:1})]);
   if (it.geom === 'ligne') {
-    const dv = deviate(it), main = L.polyline(cutPieces(dv, it.cuts), dv === it.coords ? st : Object.assign({}, st, {smoothFactor:0.3})); main._lvl = it.level;
+    const cs = lineCs(it), dv = deviate(it, cs), main = L.polyline(cutPieces(dv, it.cuts), dv === it.coords ? st : Object.assign({}, st, {smoothFactor:0.3})); main._lvl = it.level;
     const d = sideDist(it);
     if (!d || it.coords.length < 2) return main;
     const g = L.featureGroup([main]), s2 = Object.assign({}, st, {weight:lineWeight(it, 2)}, st.dashArray ? {dashArray:dashFor(lineWeight(it, 2))} : {});
-    for (const sgn of [1, -1]) { const l = L.polyline(cutPieces(offsetLine(it.coords, sgn * d), it.cuts), s2); l._lvl = 2; g.addLayer(l); }
+    for (const sgn of [1, -1]) { const l = L.polyline(cutPieces(offsetLine(cs, sgn * d), it.cuts), s2); l._lvl = 2; g.addLayer(l); }
     return g;
   }
   if (it.geom === 'zone') return L.polygon(it.coords, st);
@@ -1113,12 +1113,31 @@ function activeMenhirs() {
     (o.geom === 'vortex' && map.distance(o.coords[0], m.coords[0]) <= 2) ||
     (o.cat === 'courant' && o.geom === 'zone' && inPoly(m.coords[0], o.coords)))).map(m => ({c:m.coords[0], R:stonePow(m)}));
 }
-function deviate(it) {
-  if (it.cat !== 'hartmann' || it.level !== 1 || it.coords.length < 2) return it.coords;
-  const ms = activeMenhirs(); if (!ms.length) return it.coords;
-  const c0 = it.coords[0], P = it.coords.map(p => dxy(c0, p)), M = ms.map(m => ({p:dxy(c0, m.c), R:m.R, L:2 * m.R, X:3.75 * m.R}));
+// Réseaux à 3 points ou plus : courbe lisse (Catmull-Rom centripète) qui passe par chaque point posé.
+function smoothLine(cs) {
+  if (cs.length < 3) return cs;
+  const c0 = cs[0], P = cs.map(p => dxy(c0, p)), n = P.length, out = [cs[0]];
+  const ext = (a, b) => [2 * a[0] - b[0], 2 * a[1] - b[1]];
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = i ? P[i - 1] : ext(P[0], P[1]), p1 = P[i], p2 = P[i + 1], p3 = i + 2 < n ? P[i + 2] : ext(P[n - 1], P[n - 2]);
+    const dt = (a, b) => Math.max(1e-6, Math.hypot(b[0] - a[0], b[1] - a[1]) ** 0.5);
+    const t1 = dt(p0, p1), t2 = t1 + dt(p1, p2), t3 = t2 + dt(p2, p3);
+    const len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]), steps = Math.max(4, Math.min(48, Math.ceil(len / 0.5)));
+    for (let k = 1; k <= steps; k++) {
+      const t = t1 + (t2 - t1) * k / steps, L1 = (a, b, ta, tb) => [0, 1].map(j => ((tb - t) * a[j] + (t - ta) * b[j]) / (tb - ta));
+      const A1 = L1(p0, p1, 0, t1), A2 = L1(p1, p2, t1, t2), A3 = L1(p2, p3, t2, t3), B1 = L1(A1, A2, 0, t2), B2 = L1(A2, A3, t1, t3), C = L1(B1, B2, t1, t2);
+      out.push(k === steps ? cs[i + 1] : off(c0, C[0], C[1]));
+    }
+  }
+  return out;
+}
+const lineCs = it => it.geom === 'ligne' && isNet(it) && it.coords.length >= 3 ? smoothLine(it.coords) : it.coords;
+function deviate(it, cs = it.coords) {
+  if (it.cat !== 'hartmann' || it.level !== 1 || cs.length < 2) return cs;
+  const ms = activeMenhirs(); if (!ms.length) return cs;
+  const c0 = cs[0], P = cs.map(p => dxy(c0, p)), M = ms.map(m => ({p:dxy(c0, m.c), R:m.R, L:2 * m.R, X:3.75 * m.R}));
   const near = M.some(({p:m, X}) => { for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((m[0] - a[0]) * dx + (m[1] - a[1]) * dy) / l2)); if (Math.hypot(a[0] + t * dx - m[0], a[1] + t * dy - m[1]) < X) return true; } return false; });
-  if (!near) return it.coords;
+  if (!near) return cs;
   const out = [];
   for (let i = 0; i < P.length - 1; i++) {
     const a = P[i], b = P[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
@@ -1283,7 +1302,7 @@ let cutSel = new Set(), cutPts = false;
 function preview() {
   temp.clearLayers();
   if (mode === 'coupure') {
-    for (const id of cutSel) { const it = S.items.find(x => x.id === id); if (it) L.polyline(it.coords, {color:'#fff', weight:lineWeight(it) + 10, opacity:.45, interactive:false}).addTo(temp); }
+    for (const id of cutSel) { const it = S.items.find(x => x.id === id); if (it) L.polyline(lineCs(it), {color:'#fff', weight:lineWeight(it) + 10, opacity:.45, interactive:false}).addTo(temp); }
     pts.forEach(p => L.circleMarker(p, {radius:7, color:'#1b1404', weight:2, fillColor:'#fff', fillOpacity:1, interactive:false}).addTo(temp));
     updHint(); return;
   }
@@ -1308,7 +1327,7 @@ function addPt(ll) {
     if (!cutPts) { toast('Touchez une ligne pour la choisir'); return; }
     pts.push(p); preview(); if (pts.length < 2) return;
     let n = 0;
-    for (const id of cutSel) { const it = S.items.find(x => x.id === id); if (!it) continue; const a = lineT(it.coords, pts[0]), b = lineT(it.coords, pts[1]); if (Math.abs(b - a) < 1e-4) continue; it.cuts = (it.cuts || []).concat([[+Math.min(a, b).toFixed(5), +Math.max(a, b).toFixed(5)]]); touch(it, 'phenomene'); n++; }
+    for (const id of cutSel) { const it = S.items.find(x => x.id === id); if (!it) continue; const a = lineT(lineCs(it), pts[0]), b = lineT(lineCs(it), pts[1]); if (Math.abs(b - a) < 1e-4) continue; it.cuts = (it.cuts || []).concat([[+Math.min(a, b).toFixed(5), +Math.max(a, b).toFixed(5)]]); touch(it, 'phenomene'); n++; }
     setMode(null); save(); draw(); toast(n ? `Coupure posée sur ${n} ligne${n > 1 ? 's' : ''}. Pour la retirer : ouvrez la ligne, « Retirer les coupures ».` : 'Aucune coupure posée'); return;
   }
   const g = mode; setMode(null); newItem(g, [p]);
@@ -2010,7 +2029,7 @@ function nearObj(ll) {
   for (const p of S.places) if (layers[p.id]) consider(P([p.lat, p.lng]).distanceTo(q), {id:p.id, place:true});
   for (const it of S.items) {
     if (!layers[it.id]) continue;
-    const c = it.coords;
+    const c = lineCs(it);
     let d;
     if (it.geom === 'point') d = P(c[0]).distanceTo(q);
     else if (it.geom === 'ligne') { d = polyD(c, false); const sd = sideDist(it); if (sd) for (const s of [1, -1]) d = Math.min(d, polyD(offsetLine(c, s * sd), false)); }
@@ -2482,7 +2501,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796726394';
+const BUILD = '1796732131';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
