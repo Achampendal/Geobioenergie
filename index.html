@@ -1131,7 +1131,36 @@ function smoothLine(cs) {
   }
   return out;
 }
-const lineCs = it => it.geom === 'ligne' && isNet(it) && it.coords.length >= 3 ? smoothLine(it.coords) : it.coords;
+const natCs = it => it.geom === 'ligne' && isNet(it) && it.coords.length >= 3 ? smoothLine(it.coords) : it.coords;
+const lineCs = it => it.geom === 'ligne' && isNet(it) && (it.pins || []).length ? constrain(it.pins, natCs(it)) : natCs(it);
+// Points de contrainte (it.pins) : la ligne passe par chaque point ; au-delà du premier et du dernier,
+// elle rejoint son tracé naturel sur 5 fois l'écart entre ce point et le tracé naturel.
+function constrain(pins, cs) {
+  if (cs.length < 2) return cs;
+  const {xy, acc, tot} = lineLens(cs), c0 = cs[0], n = xy.length;
+  const seg = s => { let i = 0; while (i < n - 2 && acc[i + 1] < s) i++; const a = xy[i], b = xy[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return {a, u:[(b[0] - a[0]) / l, (b[1] - a[1]) / l], s0:acc[i]}; };
+  const proj = q => { let best = Infinity, r = null;
+    for (let i = 0; i < n - 1; i++) { const a = xy[i], b = xy[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
+      const t = Math.max(0, Math.min(l, (q[0] - a[0]) * ux + (q[1] - a[1]) * uy)), px = a[0] + t * ux, py = a[1] + t * uy, dd = Math.hypot(q[0] - px, q[1] - py);
+      if (dd < best) { best = dd; r = {s:acc[i] + t, d:(q[0] - a[0]) * -uy + (q[1] - a[1]) * ux}; } }
+    return r; };
+  const K = []; for (const k of pins.map(p => proj(dxy(c0, p))).sort((a, b) => a.s - b.s)) if (!K.length || k.s - K[K.length - 1].s > 0.05) K.push(k);
+  if (!K.length) return cs;
+  const S = K.map(k => k.s), O = K.map(k => k.d);
+  const st = Math.max(0, S[0] - 5 * Math.abs(O[0])), en = Math.min(tot, S[S.length - 1] + 5 * Math.abs(O[O.length - 1]));
+  if (st < S[0] - 1e-6) { S.unshift(st); O.unshift(0); }
+  if (en > S[S.length - 1] + 1e-6) { S.push(en); O.push(0); }
+  const m = S.map((_, i) => (i === 0 || i === S.length - 1) ? ((O[i] === 0 || S.length < 2) ? 0 : (i ? (O[i] - O[i - 1]) / (S[i] - S[i - 1]) : (O[1] - O[0]) / (S[1] - S[0]))) : ((a, b) => a * b > 0 ? 2 / (1 / a + 1 / b) : 0)((O[i] - O[i - 1]) / (S[i] - S[i - 1]), (O[i + 1] - O[i]) / (S[i + 1] - S[i])));
+  const off0 = s => { if (S.length < 2) return O[0]; let i = 0; while (i < S.length - 2 && S[i + 1] < s) i++; const h = S[i + 1] - S[i] || 1, t = Math.max(0, Math.min(1, (s - S[i]) / h)), t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * O[i] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * O[i + 1] + (t3 - t2) * h * m[i + 1]; };
+  const a0 = S[0], a1 = S[S.length - 1], out = [];
+  for (let i = 0; i < n; i++) if (acc[i] < a0 - 1e-6) out.push(cs[i]);
+  const steps = Math.max(2, Math.min(600, Math.ceil((a1 - a0) / 0.25)));
+  for (let k = 0; k <= steps; k++) { const sv = a0 + (a1 - a0) * k / steps, g = seg(sv), o = off0(sv), t = sv - g.s0;
+    out.push(off(c0, g.a[0] + g.u[0] * t - g.u[1] * o, g.a[1] + g.u[1] * t + g.u[0] * o)); }
+  for (let i = 0; i < n; i++) if (acc[i] > a1 + 1e-6) out.push(cs[i]);
+  return out;
+}
 function deviate(it, cs = it.coords) {
   if (it.cat !== 'hartmann' || it.level !== 1 || cs.length < 2) return cs;
   const ms = activeMenhirs(); if (!ms.length) return cs;
@@ -1287,6 +1316,7 @@ function updHint() {
 $('hintBtns').onclick = e => {
   const a = e.target.closest('button')?.dataset.h; if (!a) return;
   if (a === 'tipx' && tipWork) { const t = tipWork; tipWork = null; $('hint').style.display = 'none'; if (!t.stamp) openItem(t.id, t.it); return; }
+  if (a === 'pinundo' && tipWork && tipWork.pins) { tipWork.it.pins.pop(); pinPreview(); return; }
   if (a === 'quit') setMode(null);
   if (a === 'here' && myPos) addPt(L.latLng(myPos));
   if (a === 'undo') { pts.pop(); preview(); }
@@ -1335,6 +1365,7 @@ function addPt(ll) {
 function finish() { const g = mode, c = pts.slice(); setMode(null); newItem(g, c); }
 map.on('click', e => {
   if (tipWork && tipWork.stamp) { pasteAt(e.latlng); return; }
+  if (tipWork && tipWork.pins) { tipWork.it.pins.push([e.latlng.lat, e.latlng.lng]); pinPreview(); return; }
   if (tipWork) { const t = tipWork, d = dxy(t.it.coords[0], [e.latlng.lat, e.latlng.lng]); t.it.armAz = Math.atan2(d[1], d[0]); t.it.armLen = Math.hypot(d[0], d[1]); tipWork = null; $('hint').style.display = 'none'; openItem(t.id, t.it); return; }
   if (mode) addPt(e.latlng);
 });
@@ -1342,6 +1373,21 @@ $('bCut').onclick = () => setMode(mode === 'coupure' ? null : 'coupure');
 $('bRule').onclick = () => setMode(mode === 'regle' ? null : 'regle');
 $('tools').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.t === 'image') { setMode(null); stopEdit(true); $('imgIn').click(); return; } setMode(mode === b.dataset.t ? null : b.dataset.t); };
 
+const pinIcon = () => L.divIcon({className:'', iconSize:[30, 30], iconAnchor:[15, 15], html:'<div style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;cursor:move"><div style="width:14px;height:14px;border-radius:50%;background:#f5b041;border:2px solid #fff;box-shadow:0 0 3px #000"></div></div>'});
+function startPins(id, it) {
+  setMode(null); tipWork = {pins:true, id, it};
+  $('hintTxt').textContent = "Touchez les endroits par où le réseau doit passer. Au-delà du premier et du dernier point, il rejoint son tracé naturel sur 5 fois l'écart.";
+  pinPreview(); $('hint').style.display = 'block';
+  setTimeout(() => { if (id && layers[id] && tipWork && tipWork.pins) group.removeLayer(layers[id]); }, 30);
+}
+function pinPreview() {
+  const t = tipWork; if (!t || !t.pins) return;
+  temp.clearLayers();
+  L.polyline(natCs(t.it), {color:'#fff', weight:1.5, dashArray:'4 6', opacity:.7, interactive:false}).addTo(temp);
+  shapeOf(t.it, true).addTo(temp);
+  t.it.pins.forEach(c => L.marker(c, {icon:pinIcon(), interactive:false}).addTo(temp));
+  $('hintBtns').innerHTML = `<button class="btn" data-h="pinundo" ${t.it.pins.length ? '' : 'disabled'}>Retirer le dernier</button><button class="btn pri" data-h="tipx">Terminé</button>`;
+}
 /* ---------- copier / coller de phénomènes ---------- */
 let clip = null, curItem = null, mouseLL = null;
 map.on('mousemove', e => { mouseLL = e.latlng; });
@@ -1357,6 +1403,7 @@ function pasteAt(ll) {
   const c0 = centroid(clip), dl = ll.lat - c0[0], dg = ll.lng - c0[1];
   const n = Object.assign(JSON.parse(JSON.stringify(clip)), {id:uid(), auteur:S.me, maj:Date.now(), date:today()});
   n.coords = n.coords.map(c => [c[0] + dl, c[1] + dg]);
+  if (n.pins) n.pins = n.pins.map(c => [c[0] + dl, c[1] + dg]);
   n.placeId = nearestPlace([ll.lat, ll.lng]) || '';
   S.items.push(n); touch(n, 'phenomene'); save(); draw();
   toast(n.privacy === 'prive' ? 'Copie ajoutée (privée)' : 'Copie ajoutée');
@@ -1503,6 +1550,7 @@ function openItem(id, work) {
   ${id ? '<div id="voteBox"></div>' : ''}
   <label class="f">Notes, méthode de détection<textarea id="fNotes">${esc(it.notes)}</textarea></label>
   ${it.geom !== 'point' && (!orig || canEdit(orig)) ? '<p class="note">Pour déplacer cet objet en entier, faites glisser la poignée ✥ au centre de l\'objet, puis touchez « Enregistrer ».' + (it.geom === 'ligne' ? ' Pour déplacer une extrémité, faites glisser son petit carré blanc.' : '') + '</p>' : ''}
+  ${it.geom === 'ligne' && isNet(it) && (!orig || canEdit(orig)) ? `<div class="row"><button class="btn" id="sPin" type="button">Contraindre (points de passage)</button>${(it.pins || []).length ? `<button class="btn" id="sUnpin" type="button">Retirer les points de contrainte (${it.pins.length})</button>` : ''}</div>${(it.pins || []).length ? '<p class="note">Points de contrainte : ronds orange, à faire glisser ; touchez-en un pour le retirer. Le tracé naturel est en pointillé blanc.</p>' : ''}` : ''}
   ${orig && canEdit(orig) && it.geom === 'ligne' && (sideDist(it) || (it.cuts || []).length) ? `<div class="row">${sideDist(it) ? '<button class="btn" id="sSides">Rendre les 2 lignes de niveau 2 indépendantes</button>' : ''}${(it.cuts || []).length ? `<button class="btn" id="sUncut">Retirer les coupures (${it.cuts.length})</button>` : ''}</div>` : ''}
   ${orig && !isUser() ? `<div class="row"><button class="btn" id="sDup" type="button">⧉ Dupliquer</button></div>${matchMedia('(pointer:fine)').matches ? '<p class="note">Sur ordinateur : Ctrl+C sur cette fiche, puis Ctrl+V à l\'endroit de la souris, autant de fois que voulu.</p>' : ''}` : ''}
   ${dateLine(it)}
@@ -1529,11 +1577,17 @@ function openItem(id, work) {
     let last = null;
     mvH = L.marker(centroid(it), {draggable:true, zIndexOffset:3000, title:'Déplacer', icon:L.divIcon({className:'', iconSize:[38, 38], iconAnchor:[19, 19], html:'<div class="mvh">✥</div>'})});
     mvH.on('dragstart', e => { last = e.target.getLatLng(); });
-    mvH.on('drag', e => { const ll = e.target.getLatLng(), dl = ll.lat - last.lat, dg = ll.lng - last.lng; last = ll; it.coords = it.coords.map(c => [c[0] + dl, c[1] + dg]); drawShape(); vxUpd(); });
+    mvH.on('drag', e => { const ll = e.target.getLatLng(), dl = ll.lat - last.lat, dg = ll.lng - last.lng; last = ll; it.coords = it.coords.map(c => [c[0] + dl, c[1] + dg]); if (it.pins) it.pins = it.pins.map(c => [c[0] + dl, c[1] + dg]); drawShape(); vxUpd(); });
     mvH.on('click', e => L.DomEvent.stop(e));
   }
   const drawShape = () => { if (shp) temp.removeLayer(shp); shp = shapeOf(it, true).addTo(temp); if (id) fadeLayer(shp, fadeF(id)); };
   const preview = () => { temp.clearLayers(); drawShape(); if (mvH) mvH.setLatLng(centroid(it)).addTo(temp);
+    if (edLine && (it.pins || []).length) {
+      L.polyline(natCs(it), {color:'#fff', weight:1.5, dashArray:'4 6', opacity:.7, interactive:false}).addTo(temp);
+      it.pins.forEach((c, i) => { const m = L.marker(c, {icon:pinIcon(), draggable:true, zIndexOffset:2900, title:'Point de contrainte'}).addTo(temp);
+        m.on('drag', e => { const ll = e.target.getLatLng(); it.pins[i] = [ll.lat, ll.lng]; drawShape(); });
+        m.on('click', e => { L.DomEvent.stop(e); it.pins.splice(i, 1); readForm(it); openItem(id, it); }); });
+    }
     if (edLine) { vxH = it.coords.map((c, i) => { const m = L.marker(c, {icon:vIcon, draggable:true, zIndexOffset:2800, title:'Déplacer ce point'}).addTo(temp); m.on('drag', e => { const ll = e.target.getLatLng(); it.coords[i] = [ll.lat, ll.lng]; drawShape(); if (mvH) mvH.setLatLng(centroid(it)); }); m.on('click', e => L.DomEvent.stop(e)); return m; }); } armUi(); if ($('trVal')) $('trVal').textContent = $('fTr').value + ' %'; };
   syncCat(); preview();
   requestAnimationFrame(() => { if (id && focusOn(itemBounds(it))) return; if (innerWidth >= 760) return; const c = centroid(it), pt = map.latLngToContainerPoint(c), free = innerHeight - sheet.offsetHeight, want = Math.max(70, free / 2 + 20); if (pt.y > free - 30 || pt.y < 60) map.panBy([0, pt.y - want], {animate:true}); });
@@ -1551,6 +1605,8 @@ function openItem(id, work) {
   };
   $('sX').onclick = closeSheet;
   if ($('sDup')) $('sDup').onclick = () => { readForm(it); clip = copyOf(it); closeSheet(); startStamp(); };
+  if ($('sPin')) $('sPin').onclick = () => { readForm(it); if (!it.pins) it.pins = []; closeSheet(); startPins(id, it); };
+  if ($('sUnpin')) $('sUnpin').onclick = () => { readForm(it); it.pins = []; openItem(id, it); };
   if ($('sUncut')) $('sUncut').onclick = () => { readForm(it); it.cuts = []; Object.assign(orig, it); touch(orig, 'phenomene'); save(); closeSheet(); draw(); toast('Coupures retirées'); };
   if ($('sSides')) $('sSides').onclick = () => {
     readForm(it); const d = sideDist(it);
@@ -2501,7 +2557,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796732131';
+const BUILD = '1796732368';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
