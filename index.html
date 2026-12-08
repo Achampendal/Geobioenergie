@@ -1267,7 +1267,7 @@ function updHint() {
 }
 $('hintBtns').onclick = e => {
   const a = e.target.closest('button')?.dataset.h; if (!a) return;
-  if (a === 'tipx' && tipWork) { const t = tipWork; tipWork = null; $('hint').style.display = 'none'; openItem(t.id, t.it); return; }
+  if (a === 'tipx' && tipWork) { const t = tipWork; tipWork = null; $('hint').style.display = 'none'; if (!t.stamp) openItem(t.id, t.it); return; }
   if (a === 'quit') setMode(null);
   if (a === 'here' && myPos) addPt(L.latLng(myPos));
   if (a === 'undo') { pts.pop(); preview(); }
@@ -1315,12 +1315,57 @@ function addPt(ll) {
 }
 function finish() { const g = mode, c = pts.slice(); setMode(null); newItem(g, c); }
 map.on('click', e => {
+  if (tipWork && tipWork.stamp) { pasteAt(e.latlng); return; }
   if (tipWork) { const t = tipWork, d = dxy(t.it.coords[0], [e.latlng.lat, e.latlng.lng]); t.it.armAz = Math.atan2(d[1], d[0]); t.it.armLen = Math.hypot(d[0], d[1]); tipWork = null; $('hint').style.display = 'none'; openItem(t.id, t.it); return; }
   if (mode) addPt(e.latlng);
 });
 $('bCut').onclick = () => setMode(mode === 'coupure' ? null : 'coupure');
 $('bRule').onclick = () => setMode(mode === 'regle' ? null : 'regle');
 $('tools').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.t === 'image') { setMode(null); stopEdit(true); $('imgIn').click(); return; } setMode(mode === b.dataset.t ? null : b.dataset.t); };
+
+/* ---------- copier / coller de phénomènes ---------- */
+let clip = null, curItem = null, mouseLL = null;
+map.on('mousemove', e => { mouseLL = e.latlng; });
+map.on('mouseout', () => { mouseLL = null; });
+function copyOf(it) {
+  const c = JSON.parse(JSON.stringify(it));
+  for (const k of ['id', 'maj', 'auteur', 'noSides', 'placeId']) delete c[k];
+  if (c.privacy === 'admin' && !isAdmin()) c.privacy = 'partage';
+  return c;
+}
+function pasteAt(ll) {
+  if (!clip || isUser()) return;
+  const c0 = centroid(clip), dl = ll.lat - c0[0], dg = ll.lng - c0[1];
+  const n = Object.assign(JSON.parse(JSON.stringify(clip)), {id:uid(), auteur:S.me, maj:Date.now(), date:today()});
+  n.coords = n.coords.map(c => [c[0] + dl, c[1] + dg]);
+  n.placeId = nearestPlace([ll.lat, ll.lng]) || '';
+  S.items.push(n); touch(n, 'phenomene'); save(); draw();
+  toast(n.privacy === 'prive' ? 'Copie ajoutée (privée)' : 'Copie ajoutée');
+}
+function startStamp() {
+  if (!clip) return;
+  setMode(null); tipWork = {stamp:true};
+  $('hintTxt').textContent = 'Touchez la carte pour placer une copie, autant de fois que vous voulez.';
+  $('hintBtns').innerHTML = '<button class="btn pri" data-h="tipx">Terminé</button>';
+  $('hint').style.display = 'block';
+}
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || isUser()) return;
+  const k = e.key.toLowerCase(); if (k !== 'c' && k !== 'v') return;
+  const t = e.target; if (t && (t.closest('input,textarea,select,[contenteditable]'))) return;
+  if (k === 'c') {
+    if (String(getSelection() || '')) return;
+    const it = curItem && S.items.find(x => x.id === curItem); if (!it) return;
+    e.preventDefault(); clip = copyOf(it); toast('Phénomène copié : Ctrl+V pour le coller à l\'endroit de la souris');
+  } else {
+    if (!clip) return;
+    e.preventDefault();
+    let ll = mouseLL;
+    if (!ll) { const src = centroid(clip), p = map.latLngToContainerPoint(src).add([40, 40]); ll = map.containerPointToLatLng(p); clip.coords = clip.coords.map(c => [c[0] + ll.lat - src[0], c[1] + ll.lng - src[1]]); }
+    if (sheet.classList.contains('open') && !sheet.dataset.panel) closeSheet();
+    pasteAt(ll);
+  }
+});
 
 /* ---------- fiches ---------- */
 const sheet = $('sheet');
@@ -1331,7 +1376,7 @@ const sheetMO = new MutationObserver(() => {
   if (!sheet.querySelector(':scope > .xtop') && $('sX')) { const x = document.createElement('button'); x.className = 'xtop'; x.setAttribute('aria-label', 'Fermer'); x.textContent = '×'; x.onclick = () => $('sX')?.click(); sheet.prepend(x); }
 }); sheetMO.observe(sheet, {childList:true});
 let needDraw = false;
-function closeSheet() { if (needDraw) { needDraw = false; setTimeout(draw, 0); } sheet.classList.remove('open'); sheet.dataset.panel = ''; pending = null; if (!mode) temp.clearLayers(); }
+function closeSheet() { curItem = null; if (needDraw) { needDraw = false; setTimeout(draw, 0); } sheet.classList.remove('open'); sheet.dataset.panel = ''; pending = null; if (!mode) temp.clearLayers(); }
 function seg(name, opts, val) { return `<div class="seg" data-seg="${name}">${opts.map(([v, t]) => `<button type="button" data-v="${esc(v)}" class="${v === val ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>`; }
 sheet.addEventListener('click', e => { const b = e.target.closest('.seg button'); if (!b) return; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
 const segVal = n => sheet.querySelector(`[data-seg="${n}"] .on`)?.dataset.v;
@@ -1417,6 +1462,7 @@ function openItem(id, work) {
   if (!it) return;
   if (needDraw) { needDraw = false; draw(); }
   if (!id) pending = it;
+  curItem = id || null;
   const cats = catsFor(it.geom, it.cat).map(([k, c]) => `<option value="${k}" ${k === it.cat ? 'selected' : ''}>${c.n}</option>`).join('');
   const size = it.geom === 'cercle' ? `<label class="f">Rayon (m)<input id="fR" type="number" inputmode="decimal" min="0.1" step="0.1" value="${it.radius || 1}"></label>` : '';
   const arms = it.geom === 'cercle' ? `<label class="f">Nombre de bras (0 = aucun)<input id="fArms" type="number" inputmode="numeric" min="0" max="12" step="1" value="${it.arms | 0}"></label>
@@ -1439,6 +1485,7 @@ function openItem(id, work) {
   <label class="f">Notes, méthode de détection<textarea id="fNotes">${esc(it.notes)}</textarea></label>
   ${it.geom !== 'point' && (!orig || canEdit(orig)) ? '<p class="note">Pour déplacer cet objet en entier, faites glisser la poignée ✥ au centre de l\'objet, puis touchez « Enregistrer ».' + (it.geom === 'ligne' ? ' Pour déplacer une extrémité, faites glisser son petit carré blanc.' : '') + '</p>' : ''}
   ${orig && canEdit(orig) && it.geom === 'ligne' && (sideDist(it) || (it.cuts || []).length) ? `<div class="row">${sideDist(it) ? '<button class="btn" id="sSides">Rendre les 2 lignes de niveau 2 indépendantes</button>' : ''}${(it.cuts || []).length ? `<button class="btn" id="sUncut">Retirer les coupures (${it.cuts.length})</button>` : ''}</div>` : ''}
+  ${orig && !isUser() ? `<div class="row"><button class="btn" id="sDup" type="button">⧉ Dupliquer</button></div>${matchMedia('(pointer:fine)').matches ? '<p class="note">Sur ordinateur : Ctrl+C sur cette fiche, puis Ctrl+V à l\'endroit de la souris, autant de fois que voulu.</p>' : ''}` : ''}
   ${dateLine(it)}
   ${orig ? `<div id="photoBox"></div>` : ''}
   ${it.auteur && showAuth() ? `<p class="note">Relevé par ${esc(it.auteur)}</p>` : ''}
@@ -1484,6 +1531,7 @@ function openItem(id, work) {
     save(); closeSheet(); draw(); toast(tgt.privacy === 'prive' ? 'Enregistré en privé, sur cet appareil seulement' : tgt.privacy === 'admin' ? 'Enregistré, visible des Admins seulement' : 'Phénomène enregistré');
   };
   $('sX').onclick = closeSheet;
+  if ($('sDup')) $('sDup').onclick = () => { readForm(it); clip = copyOf(it); closeSheet(); startStamp(); };
   if ($('sUncut')) $('sUncut').onclick = () => { readForm(it); it.cuts = []; Object.assign(orig, it); touch(orig, 'phenomene'); save(); closeSheet(); draw(); toast('Coupures retirées'); };
   if ($('sSides')) $('sSides').onclick = () => {
     readForm(it); const d = sideDist(it);
@@ -2434,7 +2482,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796673788';
+const BUILD = '1796726394';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
