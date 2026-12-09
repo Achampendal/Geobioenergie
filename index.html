@@ -1257,7 +1257,7 @@ function draw() {
     m.on('click', ev => { if (mode || tipWork || (typeof editing !== 'undefined' && editing)) { map.fire('click', {latlng:ev.latlng}); return; } objHit = Date.now(); openPlace(p.id); });
     m.on('dragend', e => { const ll = e.target.getLatLng(); p.lat = ll.lat; p.lng = ll.lng; touch(p, 'lieu'); save(); });
     if (S.hide['a_' + (p.auteur || '')]) continue;
-    m.bindTooltip(`<b>${esc(p.name || 'Lieu')}</b>${p.type ? '<br>' + esc(p.type) : ''}`, {direction:'top', offset:[0, -28]});
+    m.bindTooltip(() => `<b>${esc(p.name || 'Lieu')}</b>${p.type ? '<br>' + esc(p.type) : ''}` + (photoUrl[p.id] ? `<img src="${photoUrl[p.id]}" alt="" style="display:block;max-width:180px;max-height:140px;margin-top:6px;border-radius:6px">` : ''), {direction:'top', offset:[0, -28]});
     m.addTo(group); layers[p.id] = m; fadeLayer(m, fadeF(p.id));
   }
   for (const it of S.items) {
@@ -1482,6 +1482,7 @@ function openPlace(id, coords) {
   <label class="f">Type<select id="fType">${LTYPE.map(t => `<option ${t === p.type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
   <label class="f">Adresse<input id="fAddr" value="${esc(p.address)}"></label>
   <label class="f">Description, observations<textarea id="fNotes">${esc(p.notes)}</textarea></label>
+  ${id ? '<div id="photoBox"></div>' : '<p class="note">Vous pourrez joindre une photo après avoir enregistré le lieu.</p>'}
   ${id ? vopSlider(id) : ''}
   ${dateLine(p)}
   <label class="f">Confidentialité</label>${seg('priv', withAdm(PRIV, p.privacy), p.privacy)}
@@ -1493,13 +1494,14 @@ function openPlace(id, coords) {
     Object.assign(p, {name:val('fName').trim() || 'Lieu sans nom', type:val('fType'), address:val('fAddr').trim(), notes:val('fNotes').trim(), date:val('fDate'), privacy:segVal('priv') || 'prive', maj:Date.now()});
     if (!p.auteur) p.auteur = S.me;
     if (!id) { p.id = uid(); S.places.push(p); }
-    touch(p, 'lieu');
+    touch(p, 'lieu'); if (S.photos[p.id]) S.dirty['photo:' + p.id] = 'photo';
     save(); closeSheet(); draw(); toast('Lieu enregistré');
   };
   $('sX').onclick = closeSheet;
+  if (id) renderPhoto(p);
   readOnly(p);
   if (id) wireVop(id, f => fadeLayer(layers[id], f));
-  wireDel(() => { S.places = S.places.filter(x => x.id !== id); tomb(id, 'lieu'); S.items.forEach(i => { if (i.placeId === id) { i.placeId = ''; if (mine(i)) touch(i, 'phenomene'); } }); S.images.forEach(m => { if (m.placeId === id) { m.placeId = ''; if (mine(m)) touch(m, 'image'); } }); save(); closeSheet(); draw(); toast('Lieu supprimé'); });
+  wireDel(() => { S.places = S.places.filter(x => x.id !== id); tomb(id, 'lieu'); if (S.photos[id]) { delete S.photos[id]; delete photoUrl[id]; idb.del('photo:' + id); S.dirty['photo:' + id] = 'photo'; } S.items.forEach(i => { if (i.placeId === id) { i.placeId = ''; if (mine(i)) touch(i, 'phenomene'); } }); S.images.forEach(m => { if (m.placeId === id) { m.placeId = ''; if (mine(m)) touch(m, 'image'); } }); save(); closeSheet(); draw(); toast('Lieu supprimé'); });
 }
 
 function newItem(geom, coords) {
@@ -2165,7 +2167,7 @@ function renderPhoto(it) {
   const box = $('photoBox'); if (!box) return;
   const ed = canEdit(it), has = !!S.photos[it.id];
   box.innerHTML = `<label class="f">Photo d'information</label>${has ? '<img id="phImg" alt="" style="display:block;max-width:100%;max-height:320px;border-radius:10px;margin:4px 0 8px;cursor:zoom-in">' : (ed ? '' : '<p class="note">Aucune photo.</p>')}
-    ${ed ? `<div class="row"><button class="btn" id="phAdd">${has ? 'Changer la photo' : 'Ajouter une photo'}</button>${has ? '<button class="btn" id="phDel">Retirer la photo</button>' : ''}</div><p class="note">Pour illustrer l'objet (pas un relevé) : elle apparaît ici et dans l'infobulle, jamais sur la carte. Allégée automatiquement à 250 Ko.</p>` : ''}`;
+    ${ed ? `<div class="row"><button class="btn" id="phAdd">${has ? 'Changer la photo' : 'Ajouter une photo'}</button>${has ? '<button class="btn" id="phDel">Retirer la photo</button>' : ''}</div><p class="note">Pour illustrer l'objet (pas un relevé) : elle apparaît ici et dans l'infobulle, jamais sur la carte. Allégée automatiquement à 200 Ko.</p>` : ''}`;
   if (has) loadPhoto(it.id).then(s => { const im = $('phImg'); if (im && s) { im.src = s; im.onclick = () => window.open(s, '_blank'); } });
   if ($('phDel')) $('phDel').onclick = () => { delete S.photos[it.id]; delete photoUrl[it.id]; idb.del('photo:' + it.id); S.dirty['photo:' + it.id] = 'photo'; save(); renderPhoto(it); toast('Photo retirée'); };
   if ($('phAdd')) $('phAdd').onclick = () => {
@@ -2174,7 +2176,7 @@ function renderPhoto(it) {
       const f = inp.files[0]; if (!f) return;
       try {
         toast('Préparation de la photo…');
-        const {blob} = await compress(await fileToCanvas(f), 250000), src = await dataUrl(blob);
+        const {blob} = await compress(await fileToCanvas(f), 200000), src = await dataUrl(blob);
         await idb.set('photo:' + it.id, src); photoUrl[it.id] = src;
         S.photos[it.id] = {maj:Date.now(), auteur:S.me || ''}; S.dirty['photo:' + it.id] = 'photo'; save();
         renderPhoto(it); toast(`Photo ajoutée (${Math.round(blob.size / 1024)} Ko)`);
@@ -2430,7 +2432,7 @@ async function rpc(fn, body) {
 async function rowFor(id, kind) {
   if (kind === 'avis') { const v = S.votes[id]; if (!v) return null; return {id, objet:'avis', data:{item:v.item, color:v.color, name:v.name, k:v.k || ''}, auteur:v.name || '', maj:v.maj || 0, supprime:!v.color}; }
   if (kind === 'photo') {
-    const itemId = id.slice(6), it = S.items.find(x => x.id === itemId), ph = S.photos[itemId], src = ph && it && it.privacy !== 'prive' ? await idb.get(id) : null;
+    const itemId = id.slice(6), it = S.items.find(x => x.id === itemId) || S.places.find(x => x.id === itemId), ph = S.photos[itemId], src = ph && it && it.privacy !== 'prive' ? await idb.get(id) : null;
     if (!src) return {id, objet:'image', supprime:true, data:{photo:true, item:itemId}, auteur:(ph && ph.auteur) || S.me || '', maj:Date.now()};
     return {id, objet:'image', data:{photo:true, item:itemId, src, privacy:it.privacy || 'partage'}, auteur:ph.auteur || S.me || '', maj:ph.maj};
   }
@@ -2557,7 +2559,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796732368';
+const BUILD = '1796802536';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
