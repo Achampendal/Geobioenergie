@@ -1381,7 +1381,7 @@ function updHint() {
   if (mode === 'multisel') {
     const nl = [...msel].filter(id => (objOf(id) || {}).geom === 'ligne').length;
     $('hintTxt').innerHTML = `Sélection (<b>${msel.size}</b>) : glissez pour entourer, Ctrl+clic pour ajouter ou retirer, glissez un objet choisi pour tout déplacer.`;
-    $('hintBtns').innerHTML = (nl ? `<button class="btn" data-h="msedit">Modifier les lignes (${nl})</button>` : '') + (lastMove ? '<button class="btn" data-h="msundo">Annuler le déplacement</button>' : '') + `<button class="btn" data-h="msdel" style="color:var(--bad)" ${msel.size ? '' : 'disabled'}>Supprimer</button><button class="btn" data-h="msclear" ${msel.size ? '' : 'disabled'}>Tout désélectionner</button><button class="btn pri" data-h="quit">Terminer</button>`;
+    $('hintBtns').innerHTML = (nl ? `<button class="btn" data-h="msedit">Modifier les lignes (${nl})</button>` : '') + (lastMove ? '<button class="btn" data-h="msundo">Annuler le déplacement</button>' : '') + `<button class="btn" data-h="mspriv" ${msel.size ? '' : 'disabled'}>Confidentialité</button><button class="btn" data-h="msdel" style="color:var(--bad)" ${msel.size ? '' : 'disabled'}>Supprimer</button><button class="btn" data-h="msclear" ${msel.size ? '' : 'disabled'}>Tout désélectionner</button><button class="btn pri" data-h="quit">Terminer</button>`;
     h.style.display = 'block'; return;
   }
   if (mode === 'pinsel' || mode === 'demul' || mode === 'fixsel') {
@@ -1419,6 +1419,7 @@ $('hintBtns').onclick = e => {
   if (a === 'msedit') { openMulti(); return; }
   if (a === 'msclear') { msel.clear(); mselDraw(); updHint(); return; }
   if (a === 'msdel') { mselDelete(); return; }
+  if (a === 'mspriv') { openPrivMulti(); return; }
   if (a === 'msundo') { undoMove(); return; }
   if (a === 'quit') setMode(null);
   if (a === 'here' && myPos) addPt(L.latLng(myPos));
@@ -1663,6 +1664,33 @@ document.addEventListener('keydown', e => {
   if ((e.key === 'Delete' || e.key === 'Backspace') && msel.size) { e.preventDefault(); mselDelete(); }
   else if (e.key === 'Escape') setMode(null);
 });
+function openPrivMulti() {
+  const all = [...msel].map(objOf).filter(Boolean), own = all.filter(mine);
+  if (!own.length) { toast('La confidentialité ne se change que sur vos propres objets'); return; }
+  const lab = {partage:'équipe', anon:'équipe sans nom', prive:'privé', admin:'Admins seulement'}, cnt = {};
+  own.forEach(o => { const k = o.privacy || 'partage'; cnt[k] = (cnt[k] || 0) + 1; });
+  const now = Object.entries(cnt).map(([k, n]) => `${n} ${lab[k] || k}`).join(', ');
+  const opts = withAdm([['partage', 'Partagé avec l\'équipe'], ['prive', 'Privé (cet appareil seulement)']], isAdmin() ? 'admin' : '');
+  sheet.innerHTML = `<h2>Confidentialité de ${own.length} objet(s)</h2>
+  <p class="note">Aujourd'hui : ${now}.${all.length > own.length ? ` ${all.length - own.length} objet(s) d'autres personnes ne seront pas changés.` : ''}</p>
+  <label class="f">Nouvelle confidentialité pour tout le groupe</label>${seg('mPriv', opts, '')}
+  <p class="note">« Privé » retire ces objets de la base commune de l'équipe (ils restent sur cet appareil). En les repassant en « Partagé », ils sont renvoyés à l'équipe.</p>
+  <div class="row" style="margin-top:14px"><button class="btn pri" id="mOk">Appliquer</button><button class="btn" id="sX">Fermer</button></div>`;
+  sheet.classList.add('open'); sheet.dataset.panel = 'multi';
+  $('sX').onclick = closeSheet;
+  $('mOk').onclick = () => {
+    const v = segVal('mPriv'); if (!v) { toast('Choisissez une confidentialité'); return; }
+    for (const o of own) {
+      if ((o.privacy || 'partage') === v) continue;
+      o.privacy = v;
+      if (isPlace(o)) { touch(o, 'lieu'); S.items.forEach(i => { if (i.placeId === o.id && mine(i)) touch(i, 'phenomene'); }); }
+      else touch(o, 'phenomene');
+      markPhotos(o.id);
+    }
+    save(); closeSheet(); draw(); mselDraw(); updHint();
+    toast(`${own.length} objet(s) : ${lab[v]}`);
+  };
+}
 function openMulti() {
   const its = [...msel].map(id => S.items.find(x => x.id === id)).filter(x => x && x.geom === 'ligne' && canEdit(x));
   if (!its.length) return;
@@ -2972,7 +3000,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796832284';
+const BUILD = '1796846675';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
