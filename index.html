@@ -1260,9 +1260,8 @@ function draw() {
   group.clearLayers();
   for (const k in layers) delete layers[k];
   if (!S.hide.lieu) for (const p of S.places) {
-    const m = L.marker([p.lat, p.lng], {icon:icons.lieu(), draggable:canEdit(p), title:p.name});
+    const m = L.marker([p.lat, p.lng], {icon:icons.lieu(), title:p.name});
     m.on('click', ev => { if (mode || tipWork || (typeof editing !== 'undefined' && editing)) { map.fire('click', {latlng:ev.latlng}); return; } objHit = Date.now(); openPlace(p.id); });
-    m.on('dragend', e => { const ll = e.target.getLatLng(); p.lat = ll.lat; p.lng = ll.lng; touch(p, 'lieu'); save(); });
     if (S.hide['a_' + (p.auteur || '')]) continue;
     m.bindTooltip(() => `<b>${esc(p.name || 'Lieu')}</b>${p.type ? '<br>' + esc(p.type) : ''}` + (photoUrl[p.id] ? `<img src="${photoUrl[p.id]}" alt="" style="display:block;max-width:180px;max-height:140px;margin-top:6px;border-radius:6px">` : ''), {direction:'top', offset:[0, -28]});
     m.addTo(group); layers[p.id] = m; fadeLayer(m, fadeF(p.id));
@@ -1271,8 +1270,7 @@ function draw() {
     if (S.hide[it.cat] || S.hide['a_' + (it.auteur || '')]) continue;
     let ly;
     if (it.geom === 'point') {
-      ly = L.marker(it.coords[0], {icon:icons.point(it), draggable:canEdit(it), title:it.name || CATS[it.cat].n});
-      ly.on('dragend', e => { const ll = e.target.getLatLng(); it.coords = [[ll.lat, ll.lng]]; touch(it, 'phenomene'); save(); if (STONES.has(it.cat)) draw(); });
+      ly = L.marker(it.coords[0], {icon:icons.point(it), title:it.name || CATS[it.cat].n});
     } else ly = shapeOf(it);
     ly.on('click', ev => { if (mode === 'coupure' && !cutPts && it.geom === 'ligne') { L.DomEvent.stop(ev); if (!canEdit(it)) { toast('Vous ne pouvez couper que vos propres lignes'); return; } cutSel.has(it.id) ? cutSel.delete(it.id) : cutSel.add(it.id); preview(); return; } if (mode || tipWork || (typeof editing !== 'undefined' && editing)) { if (ev.target instanceof L.Marker) map.fire('click', {latlng:ev.latlng}); return; } L.DomEvent.stop(ev); objHit = Date.now(); openItem(it.id); });
     ly.bindTooltip(() => tipFor(it) + (photoUrl[it.id] ? `<img src="${photoUrl[it.id]}" alt="" style="display:block;max-width:180px;max-height:140px;margin-top:6px;border-radius:6px">` : ''), {sticky:it.geom !== 'point', direction:'top', offset:it.geom === 'point' ? [0, -14] : [0, -8]});
@@ -1494,10 +1492,14 @@ function openPlace(id, coords) {
   ${dateLine(p)}
   <label class="f">Confidentialité</label>${seg('priv', withAdm(PRIV, p.privacy), p.privacy)}
   <p class="note">Un lieu privé n'est jamais envoyé : il n'apparaît que sur l'appareil où vous l'avez créé.</p>
+  ${id && canEdit(p) ? '<p class="note">Pour déplacer ce lieu, faites glisser son icône sur la carte pendant que cette fiche est ouverte, puis touchez « Enregistrer ».</p>' : ''}
   <div class="row" style="margin-top:14px"><button class="btn pri" id="sOk">Enregistrer</button><button class="btn" id="sX">Fermer</button>${delBtn(id)}</div>`;
   sheet.classList.add('open'); sheet.dataset.panel = ''; if (id) focusOn(L.latLng(p.lat, p.lng).toBounds(60));
   if (!id) { L.marker([p.lat, p.lng], {icon:icons.lieu()}).addTo(temp); }
+  const lm = id && canEdit(p) && layers[id] && layers[id].dragging ? layers[id] : null;
+  if (lm) { lm.dragging.enable(); needDraw = true; }
   $('sOk').onclick = () => {
+    if (lm) { const ll = lm.getLatLng(); p.lat = ll.lat; p.lng = ll.lng; }
     Object.assign(p, {name:val('fName').trim() || 'Lieu sans nom', type:val('fType'), address:val('fAddr').trim(), notes:val('fNotes').trim(), date:val('fDate'), privacy:segVal('priv') || 'prive', maj:Date.now()});
     if (!p.auteur) p.auteur = S.me;
     if (!id) { p.id = uid(); S.places.push(p); }
@@ -1559,7 +1561,7 @@ function openItem(id, work) {
   ${id ? vopSlider(id) : ''}
   ${id ? '<div id="voteBox"></div>' : ''}
   <label class="f">Notes, méthode de détection<textarea id="fNotes">${esc(it.notes)}</textarea></label>
-  ${it.geom !== 'point' && (!orig || canEdit(orig)) ? '<p class="note">Pour déplacer cet objet en entier, faites glisser la poignée ✥ au centre de l\'objet, puis touchez « Enregistrer ».' + (it.geom === 'ligne' ? ' Pour déplacer une extrémité, faites glisser son petit carré blanc.' : '') + '</p>' : ''}
+  ${(!orig || canEdit(orig)) ? '<p class="note">Pour déplacer cet objet en entier, faites glisser la poignée ✥ au centre de l\'objet, puis touchez « Enregistrer ».' + (it.geom === 'ligne' ? ' Pour déplacer une extrémité, faites glisser son petit carré blanc.' : '') + '</p>' : ''}
   ${it.geom === 'ligne' && isNet(it) && (!orig || canEdit(orig)) ? `<div class="row"><button class="btn" id="sPin" type="button">Contraindre (points de passage)</button>${(it.pins || []).length ? `<button class="btn" id="sUnpin" type="button">Retirer les points de contrainte (${it.pins.length})</button>` : ''}</div>${(it.pins || []).length ? '<p class="note">Points de contrainte : ronds orange, à faire glisser ; touchez-en un pour le retirer. Le tracé naturel est en pointillé blanc.</p>' : ''}` : ''}
   ${orig && canEdit(orig) && it.geom === 'ligne' && (sideDist(it) || (it.cuts || []).length) ? `<div class="row">${sideDist(it) ? '<button class="btn" id="sSides">Rendre les 2 lignes de niveau 2 indépendantes</button>' : ''}${(it.cuts || []).length ? `<button class="btn" id="sUncut">Retirer les coupures (${it.cuts.length})</button>` : ''}</div>` : ''}
   ${orig && !isUser() ? `<div class="row"><button class="btn" id="sDup" type="button">⧉ Dupliquer</button></div>${matchMedia('(pointer:fine)').matches ? '<p class="note">Sur ordinateur : Ctrl+C sur cette fiche, puis Ctrl+V à l\'endroit de la souris, autant de fois que voulu.</p>' : ''}` : ''}
@@ -1583,7 +1585,7 @@ function openItem(id, work) {
   const edLine = it.geom === 'ligne' && (!orig || canEdit(orig));
   const vIcon = L.divIcon({className:'', iconSize:[30, 30], iconAnchor:[15, 15], html:'<div style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;cursor:move"><div style="width:14px;height:14px;border-radius:3px;background:#fff;border:3px solid #f3b23c"></div></div>'});
   const vxUpd = () => vxH.forEach((m, i) => m.setLatLng(it.coords[i]));
-  if (it.geom !== 'point' && (!orig || canEdit(orig))) {
+  if (!orig || canEdit(orig)) {
     let last = null;
     mvH = L.marker(centroid(it), {draggable:true, zIndexOffset:3000, title:'Déplacer', icon:L.divIcon({className:'', iconSize:[38, 38], iconAnchor:[19, 19], html:'<div class="mvh">✥</div>'})});
     mvH.on('dragstart', e => { last = e.target.getLatLng(); });
@@ -2574,7 +2576,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796804099';
+const BUILD = '1796805524';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
