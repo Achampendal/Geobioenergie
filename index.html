@@ -1454,6 +1454,8 @@ $('tools').onclick = e => { const b = e.target.closest('button'); if (!b) return
 
 const pinIcon = () => L.divIcon({className:'', iconSize:[30, 30], iconAnchor:[15, 15], html:'<div style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;cursor:move"><div style="width:14px;height:14px;border-radius:50%;background:#f5b041;border:2px solid #fff;box-shadow:0 0 3px #000"></div></div>'});
 let demulMode = 'fuseau';
+const ptAt = (cs, v) => { const {acc, tot} = lineLens(cs), sv = Math.max(0, Math.min(1, v)) * tot; let i = 1; while (i < acc.length - 1 && acc[i] < sv) i++; const f = (sv - acc[i - 1]) / ((acc[i] - acc[i - 1]) || 1); return [cs[i - 1][0] + (cs[i][0] - cs[i - 1][0]) * f, cs[i - 1][1] + (cs[i][1] - cs[i - 1][1]) * f]; };
+const splitIcon = () => L.divIcon({className:'', iconSize:[30, 30], iconAnchor:[15, 15], html:'<div style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;cursor:move"><div style="width:14px;height:14px;transform:rotate(45deg);background:#5dade2;border:2px solid #fff;box-shadow:0 0 3px #000"></div></div>'});
 function startDemul(id, it) {
   setMode(null); tipWork = {demul:true, id, it, ts:[]}; demulPreview(); $('hint').style.display = 'block';
   setTimeout(() => { if (layers[id] && tipWork && tipWork.demul) group.removeLayer(layers[id]); }, 30);
@@ -1725,7 +1727,7 @@ function openItem(id, work) {
   <label class="f">Nombre de lignes : <b id="snV${i}">${x.n}</b><input id="fSn${i}" type="range" min="1" max="8" step="1" value="${x.n}"></label>
   <label class="f">Écartement entre les lignes : <b id="seV${i}">${String(x.e).replace('.', ',')} m</b><input id="fSe${i}" type="range" min="0.2" max="5" step="0.1" value="${x.e}"></label>
   ${seg('smode' + i, [['fuseau', 'En fuseau'], ['net', 'Coupées net']], x.mode || 'fuseau')}
-  <div class="row"><button class="btn" type="button" data-sdel="${i}">Retirer cette démultiplication</button></div>`).join('')}</div>` : ''}
+  <div class="row"><button class="btn" type="button" data-sdel="${i}">Retirer cette démultiplication</button></div>`).join('')}<p class="note">Les 2 points de chaque tronçon (losanges bleus) se déplacent en les faisant glisser le long de la ligne, puis « Enregistrer ».</p></div>` : ''}
   ${orig && canEdit(orig) && it.geom === 'ligne' && (sideDist(it) || (it.cuts || []).length) ? `<div class="row">${sideDist(it) ? '<button class="btn" id="sSides">Rendre les 2 lignes de niveau 2 indépendantes</button>' : ''}${(it.cuts || []).length ? `<button class="btn" id="sUncut">Retirer les coupures (${it.cuts.length})</button>` : ''}</div>` : ''}
   ${orig && !isUser() ? `<div class="row"><button class="btn" id="sDup" type="button">⧉ Dupliquer</button></div>${matchMedia('(pointer:fine)').matches ? '<p class="note">Sur ordinateur : Ctrl+C sur cette fiche, puis Ctrl+V à l\'endroit de la souris, autant de fois que voulu.</p>' : ''}` : ''}
   ${dateLine(it)}
@@ -1763,6 +1765,14 @@ function openItem(id, work) {
       rotH.on('drag', e => { const ll = e.target.getLatLng(), q = dxy(it.coords[0], [ll.lat, ll.lng]); it.rot = Math.round(Math.atan2(q[0], q[1]) * 180 / Math.PI + 360) % 360; if ($('fRot')) { $('fRot').value = it.rot; $('rotV').textContent = it.rot + '°'; } drawShape(); });
       rotH.on('dragend', () => rotH.setLatLng(vtxTip(it.coords[0], it.rot)));
       rotH.on('click', e => L.DomEvent.stop(e));
+    }
+    if (edLine && isNet(it) && (it.splits || []).length) {
+      it.splits.forEach(sp => ['a', 'b'].forEach(k => {
+        const m = L.marker(ptAt(lineCs(it), sp[k]), {icon:splitIcon(), draggable:true, zIndexOffset:2950, title:'Point de démultiplication'}).addTo(temp);
+        m.on('drag', e => { sp[k] = lineT(lineCs(it), e.target.getLatLng()); drawShape(); });
+        m.on('dragend', () => { if (sp.a > sp.b) { const x = sp.a; sp.a = sp.b; sp.b = x; } preview(); });
+        m.on('click', e => L.DomEvent.stop(e));
+      }));
     }
     if (edLine && (it.pins || []).length) {
       L.polyline(natCs(it), {color:'#fff', weight:1.5, dashArray:'4 6', opacity:.7, interactive:false}).addTo(temp);
@@ -2779,7 +2789,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796827020';
+const BUILD = '1796830327';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
