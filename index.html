@@ -804,7 +804,7 @@ details.fold[open]{padding-bottom:10px}
   <button class="ib" id="bData" aria-label="Options" title="Options"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
 </div>
 
-<div id="linesMenu" role="menu"><button type="button" data-lt="coupure"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg><span>Coupure<small>Neutraliser une portion de ligne</small></span></button><button type="button" data-lt="pinsel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18c4-1 5-9 9-9s5 6 9 4"/><circle cx="3" cy="18" r="1.6"/><circle cx="12" cy="9" r="1.6"/><circle cx="21" cy="13" r="1.6"/></svg><span>Contraindre<small>Faire passer un réseau par des points</small></span></button><button type="button" data-lt="multisel"><span style="width:20px;text-align:center;font-size:18px">☰</span><span>Sélection multiple<small>Modifier plusieurs lignes d'un coup (ou Ctrl+clic)</small></span></button><button type="button" data-lt="demul"><span style="width:20px;text-align:center;font-size:18px">≋</span><span>Démultiplier<small>Diviser un tronçon en plusieurs lignes</small></span></button></div>
+<div id="linesMenu" role="menu"><button type="button" data-lt="coupure"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg><span>Coupure<small>Neutraliser une portion de ligne</small></span></button><button type="button" data-lt="pinsel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18c4-1 5-9 9-9s5 6 9 4"/><circle cx="3" cy="18" r="1.6"/><circle cx="12" cy="9" r="1.6"/><circle cx="21" cy="13" r="1.6"/></svg><span>Contraindre<small>Faire passer un réseau par des points</small></span></button><button type="button" data-lt="multisel"><span style="width:20px;text-align:center;font-size:18px">☰</span><span>Sélection multiple<small>Modifier plusieurs lignes d'un coup (ou Ctrl+clic)</small></span></button><button type="button" data-lt="fixsel"><span style="width:20px;text-align:center;font-size:18px">📌</span><span>Fixer<small>Un tronçon qui ne sera jamais repoussé</small></span></button><button type="button" data-lt="demul"><span style="width:20px;text-align:center;font-size:18px">≋</span><span>Démultiplier<small>Diviser un tronçon en plusieurs lignes</small></span></button></div>
 <div class="side">
   <button class="ib" id="bLoc" aria-label="Ma position"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
   <button class="ib" id="bIn" aria-label="Zoom avant">+</button>
@@ -1178,24 +1178,59 @@ function constrain(pins, cs) {
   for (let i = 0; i < n; i++) if (acc[i] > a1 + 1e-6) out.push(cs[i]);
   return out;
 }
+// Déviation des Hartmann niveau 1 par les menhirs/dolmens activés.
+// Décalage perpendiculaire u -> sqrt(u² + R²·φ), φ = exp(-(u/X)² - (t/L)²) : fonction croissante de u (X > R),
+// donc deux lignes parallèles gardent toujours leur ordre (elles ne se croisent jamais).
+// Tronçons fixés (it.fixes) : jamais déviés (raccord progressif sur 2 m) ; ils servent aussi de barrière aux lignes voisines.
+const fixRange = (f, tot) => [Math.min(f.a, f.b) * tot, Math.max(f.a, f.b) * tot];
+const lineDir = cs => { const a = dxy(cs[0], cs[0]), b = dxy(cs[0], cs[cs.length - 1]); return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+function fixBarriers(it, c0) {
+  const out = [], dir = lineDir(lineCs(it));
+  for (const o of S.items) {
+    if (o === it || o.id === it.id || o.cat !== 'hartmann' || o.level !== 1 || o.geom !== 'ligne' || !(o.fixes || []).length || S.hide[o.cat]) continue;
+    const cs = lineCs(o); if (cs.length < 2) continue;
+    let dd = Math.abs(((lineDir(cs) - dir) % Math.PI + Math.PI) % Math.PI); dd = Math.min(dd, Math.PI - dd); if (dd > 0.35) continue;
+    const {tot} = lineLens(cs);
+    for (const f of o.fixes) { const [s1, s2] = fixRange(f, tot), n = Math.max(2, Math.ceil((s2 - s1) / 0.5)), pl = [];
+      for (let k = 0; k <= n; k++) pl.push(dxy(c0, ptAt(cs, (s1 + (s2 - s1) * k / n) / (tot || 1))));
+      out.push(pl); }
+  }
+  return out;
+}
 function deviate(it, cs = it.coords) {
   if (it.cat !== 'hartmann' || it.level !== 1 || cs.length < 2) return cs;
   const ms = activeMenhirs(); if (!ms.length) return cs;
   const c0 = cs[0], P = cs.map(p => dxy(c0, p)), M = ms.map(m => ({p:dxy(c0, m.c), R:m.R, L:2 * m.R, X:3.75 * m.R}));
-  const near = M.some(({p:m, X}) => { for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((m[0] - a[0]) * dx + (m[1] - a[1]) * dy) / l2)); if (Math.hypot(a[0] + t * dx - m[0], a[1] + t * dy - m[1]) < X) return true; } return false; });
+  const near = M.some(({p:m, X}) => { for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((m[0] - a[0]) * dx + (m[1] - a[1]) * dy) / l2)); if (Math.hypot(a[0] + t * dx - m[0], a[1] + t * dy - m[1]) < 2 * X) return true; } return false; });
   if (!near) return cs;
+  const {acc, tot} = lineLens(cs), fx = (it.fixes || []).map(f => fixRange(f, tot));
+  const wFix = sv => { let w = 1; for (const [a, b] of fx) { const dd = sv < a ? a - sv : sv > b ? sv - b : 0; w = Math.min(w, Math.min(1, dd / 2)); } return w * w * (3 - 2 * w); };
+  const bars = fixBarriers(it, c0);
+  const clamp = (ox, oy, x, y) => {
+    const mx = x - ox, my = y - oy, ml = Math.hypot(mx, my); if (ml < 1e-6 || !bars.length) return [x, y];
+    let best = 1;
+    for (const pl of bars) for (let j = 0; j < pl.length - 1; j++) {
+      const [ax, ay] = pl[j], [bx, by] = pl[j + 1], ex = bx - ax, ey = by - ay, den = mx * ey - my * ex; if (Math.abs(den) < 1e-12) continue;
+      const u = ((ax - ox) * ey - (ay - oy) * ex) / den, v = ((ax - ox) * my - (ay - oy) * mx) / den;
+      if (u > 0 && u < best && v >= 0 && v <= 1) best = u;
+    }
+    if (best >= 1) return [x, y];
+    const f = Math.max(0, best - 0.3 / ml); return [ox + mx * f, oy + my * f];
+  };
   const out = [];
   for (let i = 0; i < P.length - 1; i++) {
     const a = P[i], b = P[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
     const steps = Math.max(1, Math.ceil(len / 0.5));
     for (let k = i ? 1 : 0; k <= steps; k++) {
-      let x = a[0] + dx * k / steps, y = a[1] + dy * k / steps;
-      for (const {p:m, R, L:TL, X} of M) {
+      const ox = a[0] + dx * k / steps, oy = a[1] + dy * k / steps, w = wFix(acc[i] + len * k / steps);
+      let x = ox, y = oy;
+      if (w > 0) for (const {p:m, R, L:TL, X} of M) {
         const rx = x - m[0], ry = y - m[1], t = rx * ux + ry * uy, d = rx * nx + ry * ny, ad = Math.abs(d);
-        if (ad >= X) continue;
-        const s = d < 0 ? -1 : 1, push = (Math.sqrt(d * d + R * R) - ad) * Math.exp(-((t / TL) ** 2)) * (1 - ad / X);
+        if (ad >= 2 * X) continue;
+        const s = d < 0 ? -1 : 1, push = (Math.sqrt(d * d + R * R * Math.exp(-((ad / X) ** 2) - (t / TL) ** 2)) - ad) * w;
         x += s * push * nx; y += s * push * ny;
       }
+      if (x !== ox || y !== oy) [x, y] = clamp(ox, oy, x, y);
       out.push(off(c0, x, y));
     }
   }
@@ -1332,14 +1367,14 @@ function setMode(t) {
 function updHint() {
   const h = $('hint');
   $('bRule').classList.toggle('on', mode === 'regle');
-  $('bLines').classList.toggle('on', ['coupure', 'pinsel', 'demul', 'multisel'].includes(mode));
+  $('bLines').classList.toggle('on', ['coupure', 'pinsel', 'demul', 'multisel', 'fixsel'].includes(mode));
   if (mode === 'multisel') {
     $('hintTxt').innerHTML = `Sélection multiple : touchez les lignes à choisir (Ctrl+clic sur ordinateur). <b>${msel.size}</b> ligne(s) choisie(s).`;
     $('hintBtns').innerHTML = `<button class="btn pri" data-h="msedit" ${msel.size ? '' : 'disabled'}>Modifier</button><button class="btn" data-h="msclear" ${msel.size ? '' : 'disabled'}>Tout désélectionner</button><button class="btn" data-h="quit">Terminer</button>`;
     h.style.display = 'block'; return;
   }
-  if (mode === 'pinsel' || mode === 'demul') {
-    $('hintTxt').textContent = mode === 'demul' ? 'Démultiplier : touchez le réseau à diviser.' : 'Contraindre : touchez le réseau à faire passer par des points.';
+  if (mode === 'pinsel' || mode === 'demul' || mode === 'fixsel') {
+    $('hintTxt').textContent = mode === 'fixsel' ? 'Fixer : touchez la ligne dont un tronçon ne doit jamais être repoussé.' : mode === 'demul' ? 'Démultiplier : touchez le réseau à diviser.' : 'Contraindre : touchez le réseau à faire passer par des points.';
     $('hintBtns').innerHTML = '<button class="btn" data-h="quit">Annuler</button>';
     h.style.display = 'block'; return;
   }
@@ -1423,6 +1458,7 @@ map.on('click', e => {
   if (tipWork && tipWork.demul) { const t = tipWork; t.ts.push(lineT(lineCs(t.it), e.latlng)); if (t.ts.length < 2) { demulPreview(); return; }
     $('hint').style.display = 'none';
     if (Math.abs(t.ts[0] - t.ts[1]) < 1e-3) toast('Les deux points sont au même endroit');
+    else if (t.fix) t.it.fixes = (t.it.fixes || []).concat([{a:Math.min(...t.ts), b:Math.max(...t.ts)}]);
     else t.it.splits = (t.it.splits || []).concat([{a:Math.min(...t.ts), b:Math.max(...t.ts), n:2, e:1, mode:demulMode}]);
     setTimeout(() => { tipWork = null; openItem(t.id, t.it); }, 0); return; }
   if (tipWork && tipWork.pins) { tipWork.it.pins.push([e.latlng.lat, e.latlng.lng]); pinPreview(); return; }
@@ -1432,11 +1468,11 @@ map.on('click', e => {
     if (it && it.geom === 'ligne') mselToggle(it); else if (mode === 'multisel') toast('Touchez une ligne');
     objHit = Date.now(); return;
   }
-  if (mode === 'pinsel' || mode === 'demul') {
+  if (mode === 'pinsel' || mode === 'demul' || mode === 'fixsel') {
     const n = nearObj(e.latlng), it = n && !n.place && S.items.find(x => x.id === n.id);
     if (!it || it.geom !== 'ligne' || !isNet(it)) { toast('Touchez une ligne de réseau'); return; }
     if (!canEdit(it)) { toast('Vous ne pouvez modifier que vos propres réseaux'); return; }
-    if (mode === 'demul') { setMode(null); startDemul(it.id, JSON.parse(JSON.stringify(it))); return; }
+    if (mode === 'demul' || mode === 'fixsel') { const fx = mode === 'fixsel'; setMode(null); startDemul(it.id, JSON.parse(JSON.stringify(it)), fx); return; }
     setMode(null); openItem(it.id); $('sPin')?.click(); return;
   }
   if (mode) addPt(e.latlng);
@@ -1444,7 +1480,7 @@ map.on('click', e => {
 const linesMenu = $('linesMenu');
 $('bLines').onclick = e => {
   e.stopPropagation();
-  if (['coupure', 'pinsel', 'demul', 'multisel'].includes(mode)) { setMode(null); return; }
+  if (['coupure', 'pinsel', 'demul', 'multisel', 'fixsel'].includes(mode)) { setMode(null); return; }
   if (linesMenu.classList.toggle('open')) { const r = $('bLines').getBoundingClientRect(); linesMenu.style.top = r.top + 'px'; linesMenu.style.right = (innerWidth - r.left + 8) + 'px'; }
 };
 linesMenu.onclick = e => { const b = e.target.closest('[data-lt]'); if (!b || b.disabled) return; linesMenu.classList.remove('open'); setMode(b.dataset.lt); };
@@ -1454,10 +1490,11 @@ $('tools').onclick = e => { const b = e.target.closest('button'); if (!b) return
 
 const pinIcon = () => L.divIcon({className:'', iconSize:[30, 30], iconAnchor:[15, 15], html:'<div style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;cursor:move"><div style="width:14px;height:14px;border-radius:50%;background:#f5b041;border:2px solid #fff;box-shadow:0 0 3px #000"></div></div>'});
 let demulMode = 'fuseau';
-const ptAt = (cs, v) => { const {acc, tot} = lineLens(cs), sv = Math.max(0, Math.min(1, v)) * tot; let i = 1; while (i < acc.length - 1 && acc[i] < sv) i++; const f = (sv - acc[i - 1]) / ((acc[i] - acc[i - 1]) || 1); return [cs[i - 1][0] + (cs[i][0] - cs[i - 1][0]) * f, cs[i - 1][1] + (cs[i][1] - cs[i - 1][1]) * f]; };
+function ptAt(cs, v) { const {acc, tot} = lineLens(cs), sv = Math.max(0, Math.min(1, v)) * tot; let i = 1; while (i < acc.length - 1 && acc[i] < sv) i++; const f = (sv - acc[i - 1]) / ((acc[i] - acc[i - 1]) || 1); return [cs[i - 1][0] + (cs[i][0] - cs[i - 1][0]) * f, cs[i - 1][1] + (cs[i][1] - cs[i - 1][1]) * f]; }
+const fixIcon = () => L.divIcon({className:'', iconSize:[30, 30], iconAnchor:[15, 15], html:'<div style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;cursor:move"><div style="width:14px;height:14px;border-radius:3px;background:#2ecc71;border:2px solid #fff;box-shadow:0 0 3px #000"></div></div>'});
 const splitIcon = () => L.divIcon({className:'', iconSize:[30, 30], iconAnchor:[15, 15], html:'<div style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;cursor:move"><div style="width:14px;height:14px;transform:rotate(45deg);background:#5dade2;border:2px solid #fff;box-shadow:0 0 3px #000"></div></div>'});
-function startDemul(id, it) {
-  setMode(null); tipWork = {demul:true, id, it, ts:[]}; demulPreview(); $('hint').style.display = 'block';
+function startDemul(id, it, fix) {
+  setMode(null); tipWork = {demul:true, fix:!!fix, id, it, ts:[]}; demulPreview(); $('hint').style.display = 'block';
   setTimeout(() => { if (layers[id] && tipWork && tipWork.demul) group.removeLayer(layers[id]); }, 30);
 }
 function demulPreview() {
@@ -1465,7 +1502,7 @@ function demulPreview() {
   temp.clearLayers(); shapeOf(t.it, true).addTo(temp);
   const cs = lineCs(t.it), {acc, tot} = lineLens(cs);
   t.ts.forEach(v => { const s = v * tot; let i = 1; while (i < acc.length - 1 && acc[i] < s) i++; const f = (s - acc[i - 1]) / ((acc[i] - acc[i - 1]) || 1); L.marker([cs[i - 1][0] + (cs[i][0] - cs[i - 1][0]) * f, cs[i - 1][1] + (cs[i][1] - cs[i - 1][1]) * f], {icon:pinIcon(), interactive:false}).addTo(temp); });
-  $('hintTxt').textContent = `Touchez sur la ligne le début puis la fin du tronçon à diviser (${t.ts.length}/2).`;
+  $('hintTxt').textContent = `Touchez sur la ligne le début puis la fin du tronçon à ${t.fix ? 'fixer' : 'diviser'} (${t.ts.length}/2).`;
   $('hintBtns').innerHTML = '<button class="btn" data-h="demx">Annuler</button>';
 }
 function startPins(id, it) {
@@ -1723,6 +1760,7 @@ function openItem(id, work) {
   <label class="f">Notes, méthode de détection<textarea id="fNotes">${esc(it.notes)}</textarea></label>
   ${(!orig || canEdit(orig)) ? '<p class="note">Pour déplacer cet objet en entier, faites glisser la poignée ✥ au centre de l\'objet, puis touchez « Enregistrer ».' + (it.geom === 'ligne' ? ' Pour déplacer une extrémité, faites glisser son petit carré blanc.' : '') + '</p>' : ''}
   ${it.geom === 'ligne' && isNet(it) && (!orig || canEdit(orig)) ? `<div class="row"><button class="btn" id="sPin" type="button">Contraindre (points de passage)</button>${(it.pins || []).length ? `<button class="btn" id="sUnpin" type="button">Retirer les points de contrainte (${it.pins.length})</button>` : ''}</div>${(it.pins || []).length ? '<p class="note">Points de contrainte : ronds orange, à faire glisser ; touchez-en un pour le retirer. Le tracé naturel est en pointillé blanc.</p>' : ''}` : ''}
+  ${it.geom === 'ligne' && (it.fixes || []).length && (!orig || canEdit(orig)) ? `<div class="row" id="fixBox"><button class="btn" type="button" id="sUnfix">Retirer les fixations (${it.fixes.length})</button></div><p class="note">Tronçon fixé (surligné en vert) : il n'est jamais repoussé par un menhir ou un dolmen. Ses 2 points (carrés verts) se déplacent en les faisant glisser.</p>` : ''}
   ${it.geom === 'ligne' && isNet(it) && (it.splits || []).length && (!orig || canEdit(orig)) ? `<div id="splitBox">${it.splits.map((x, i) => `<label class="f" style="margin-top:12px"><b>Démultiplication${it.splits.length > 1 ? ' ' + (i + 1) : ''}</b></label>
   <label class="f">Nombre de lignes : <b id="snV${i}">${x.n}</b><input id="fSn${i}" type="range" min="1" max="8" step="1" value="${x.n}"></label>
   <label class="f">Écartement entre les lignes : <b id="seV${i}">${String(x.e).replace('.', ',')} m</b><input id="fSe${i}" type="range" min="0.2" max="5" step="0.1" value="${x.e}"></label>
@@ -1766,6 +1804,15 @@ function openItem(id, work) {
       rotH.on('dragend', () => rotH.setLatLng(vtxTip(it.coords[0], it.rot)));
       rotH.on('click', e => L.DomEvent.stop(e));
     }
+    if (edLine && (it.fixes || []).length) {
+      const cs0 = lineCs(it), {tot} = lineLens(cs0);
+      it.fixes.forEach(f => { const [s1, s2] = fixRange(f, tot), n = Math.max(2, Math.ceil((s2 - s1) / 0.5)), pl = []; for (let k = 0; k <= n; k++) pl.push(ptAt(cs0, (s1 + (s2 - s1) * k / n) / (tot || 1)));
+        L.polyline(pl, {color:'#2ecc71', weight:lineWeight(it) + 8, opacity:.45, interactive:false}).addTo(temp);
+        ['a', 'b'].forEach(k => { const m = L.marker(ptAt(lineCs(it), f[k]), {icon:fixIcon(), draggable:true, zIndexOffset:2950, title:'Point de fixation'}).addTo(temp);
+          m.on('drag', e => { f[k] = lineT(lineCs(it), e.target.getLatLng()); });
+          m.on('dragend', () => { if (f.a > f.b) { const x = f.a; f.a = f.b; f.b = x; } preview(); });
+          m.on('click', e => L.DomEvent.stop(e)); }); });
+    }
     if (edLine && isNet(it) && (it.splits || []).length) {
       it.splits.forEach(sp => ['a', 'b'].forEach(k => {
         const m = L.marker(ptAt(lineCs(it), sp[k]), {icon:splitIcon(), draggable:true, zIndexOffset:2950, title:'Point de démultiplication'}).addTo(temp);
@@ -1797,6 +1844,7 @@ function openItem(id, work) {
   };
   $('sX').onclick = closeSheet;
   if ($('sDup')) $('sDup').onclick = () => { readForm(it); clip = copyOf(it); closeSheet(); startStamp(); };
+  if ($('sUnfix')) $('sUnfix').onclick = () => { readForm(it); it.fixes = []; openItem(id, it); };
   if ($('splitBox')) $('splitBox').onclick = e => { const del = e.target.closest('[data-sdel]'); if (del) { readForm(it); it.splits.splice(+del.dataset.sdel, 1); openItem(id, it); return; } if (e.target.closest('[data-seg]')) setTimeout(() => { readForm(it); preview(); }, 0); };
   if ($('sPin')) $('sPin').onclick = () => { readForm(it); if (!it.pins) it.pins = []; closeSheet(); startPins(id, it); };
   if ($('sUnpin')) $('sUnpin').onclick = () => { readForm(it); it.pins = []; openItem(id, it); };
@@ -2789,7 +2837,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796830327';
+const BUILD = '1796830850';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
