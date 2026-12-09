@@ -1005,19 +1005,24 @@ const WORLD = {
 };
 // fonds suisses : le fond mondial reste dessous, la carte n'est jamais vide hors de Suisse
 const withWorld = (k, ch) => L.layerGroup([WORLD[k](), ch]);
-const BASES = {
-  osm:{n:'Plan', l:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{crossOrigin:'anonymous',maxNativeZoom:19,maxZoom:22,attribution:'© contributeurs <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'})},
-  ortho:{n:'Photo', l:L.layerGroup([
+// orthophotos : Esri partout, puis nationales par-dessus (chacune dans son pays)
+const orthoLayers = () => [
     WORLD.ortho(),
     L.tileLayer('https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',{crossOrigin:'anonymous',maxNativeZoom:19,maxZoom:22,bounds:L.latLngBounds([41.2, -5.6], [51.3, 9.8]),attribution:'© <a href="https://www.ign.fr">IGN</a>'}),
     L.tileLayer('https://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/{z}/{y}/{x}.jpeg',{crossOrigin:'anonymous',maxNativeZoom:20,maxZoom:22,bounds:L.latLngBounds([46.3, 9.4], [49.1, 17.3]),attribution:'© <a href="https://basemap.at">basemap.at</a>'}),
     L.tileLayer.wms('https://geoservices.wallonie.be/arcgis/services/IMAGERIE/ORTHO_LAST/MapServer/WMSServer',{layers:'0',format:'image/png',transparent:true,maxZoom:22,bounds:L.latLngBounds([49.4, 2.4], [51.6, 6.5]),attribution:'© SPW Wallonie'}),
     L.tileLayer.wms('https://geo.api.vlaanderen.be/omw/wms',{layers:'OMWRGB25VL,OMWRGB26VL',format:'image/png',transparent:true,version:'1.3.0',maxZoom:22,bounds:L.latLngBounds([50.6, 2.4], [51.6, 6.0]),attribution:'© Digitaal Vlaanderen'}),
     new ChClip('https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg',{crossOrigin:'anonymous',maxNativeZoom:20,maxZoom:22,bounds:CH,attribution:'© <a href="https://www.swisstopo.admin.ch">swisstopo</a> SWISSIMAGE'})
-  ])},
+];
+// noms de lieux et routes (Esri Reference, transparents) pour « Photo + noms »
+const labelLayers = () => ['World_Transportation', 'World_Boundaries_and_Places'].map(n => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Reference/${n}/MapServer/tile/{z}/{y}/{x}`, {maxNativeZoom:19, maxZoom:22, zIndex:5, attribution:'Noms © Esri'}));
+const BASES = {
+  osm:{n:'Plan', l:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{crossOrigin:'anonymous',maxNativeZoom:19,maxZoom:22,attribution:'© contributeurs <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'})},
+  ortho:{n:'Photo', l:L.layerGroup(orthoLayers())},
+  hybride:{n:'Photo + noms', l:L.layerGroup(orthoLayers().concat(labelLayers()))},
   swissmap:{n:'Carte CH', l:withWorld('osm', L.tileLayer('https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg',{crossOrigin:'anonymous',maxNativeZoom:18,maxZoom:22,bounds:CH,attribution:'© <a href="https://www.swisstopo.admin.ch">swisstopo</a> Carte nationale'}))}
 };
-const BASE_DESC = {osm:'OpenStreetMap, monde entier', ortho:'Orthophoto la plus détaillée disponible : nationale en Suisse, France, Belgique et Autriche (chacune jusqu’à sa frontière), Esri ailleurs', swissimg:'Orthophoto swisstopo, plus détaillée en Suisse (fond mondial ailleurs)', swissmap:'Carte nationale swisstopo en Suisse (fond mondial ailleurs)'};
+const BASE_DESC = {osm:'OpenStreetMap, monde entier', hybride:'Même orthophoto que « Photo », avec les noms des lieux et les routes par-dessus', ortho:'Orthophoto la plus détaillée disponible : nationale en Suisse, France, Belgique et Autriche (chacune jusqu’à sa frontière), Esri ailleurs', swissimg:'Orthophoto swisstopo, plus détaillée en Suisse (fond mondial ailleurs)', swissmap:'Carte nationale swisstopo en Suisse (fond mondial ailleurs)'};
 if (S.base === 'swissimg') S.base = 'ortho';
 if (!BASES[S.base]) S.base = 'osm';
 const map = L.map('map', {zoomControl:false, maxZoom:22, tap:true}).setView(S.view ? [S.view[0], S.view[1]] : [30, 10], S.view ? S.view[2] : 3);
@@ -2559,7 +2564,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796802536';
+const BUILD = '1796803252';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
