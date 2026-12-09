@@ -804,7 +804,7 @@ details.fold[open]{padding-bottom:10px}
   <button class="ib" id="bData" aria-label="Options" title="Options"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
 </div>
 
-<div id="linesMenu" role="menu"><button type="button" data-lt="coupure"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg><span>Coupure<small>Neutraliser une portion de ligne</small></span></button><button type="button" data-lt="pinsel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18c4-1 5-9 9-9s5 6 9 4"/><circle cx="3" cy="18" r="1.6"/><circle cx="12" cy="9" r="1.6"/><circle cx="21" cy="13" r="1.6"/></svg><span>Contraindre<small>Faire passer un réseau par des points</small></span></button><button type="button" data-lt="demul" disabled><span style="width:20px;text-align:center;font-size:18px">≋</span><span>Démultiplier<small>Bientôt</small></span></button></div>
+<div id="linesMenu" role="menu"><button type="button" data-lt="coupure"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg><span>Coupure<small>Neutraliser une portion de ligne</small></span></button><button type="button" data-lt="pinsel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18c4-1 5-9 9-9s5 6 9 4"/><circle cx="3" cy="18" r="1.6"/><circle cx="12" cy="9" r="1.6"/><circle cx="21" cy="13" r="1.6"/></svg><span>Contraindre<small>Faire passer un réseau par des points</small></span></button><button type="button" data-lt="demul"><span style="width:20px;text-align:center;font-size:18px">≋</span><span>Démultiplier<small>Diviser un tronçon en plusieurs lignes</small></span></button></div>
 <div class="side">
   <button class="ib" id="bLoc" aria-label="Ma position"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
   <button class="ib" id="bIn" aria-label="Zoom avant">+</button>
@@ -1082,10 +1082,13 @@ function shapeOf(it, preview) {
   }
   if (it.geom === 'vortex') return L.featureGroup([L.polyline(vortexPath(it.coords[0], it.rot), {color:it.color, weight:3, opacity:.95, lineCap:'round'}), L.circleMarker(it.coords[0], {radius:5, color:'#fff', weight:2, fillColor:it.color, fillOpacity:1})]);
   if (it.geom === 'ligne') {
-    const cs = lineCs(it), dv = deviate(it, cs), main = L.polyline(cutPieces(dv, it.cuts), dv === it.coords ? st : Object.assign({}, st, {smoothFactor:0.3})); main._lvl = it.level;
-    const d = sideDist(it);
-    if (!d || it.coords.length < 2) return main;
-    const g = L.featureGroup([main]), s2 = Object.assign({}, st, {weight:lineWeight(it, 2)}, st.dashArray ? {dashArray:dashFor(lineWeight(it, 2))} : {});
+    const sp = (it.splits || []).filter(x => (x.n | 0) > 1), cs = lineCs(it), dv = deviate(it, cs), main = L.polyline(cutPieces(dv, sp.length ? (it.cuts || []).concat(sp.map(x => [x.a, x.b])) : it.cuts), dv === it.coords ? st : Object.assign({}, st, {smoothFactor:0.3})); main._lvl = it.level;
+    const d = sideDist(it), ex = it.coords.length >= 2 ? splitPolys(dv, sp, it.cuts) : [];
+    if ((!d || it.coords.length < 2) && !ex.length) return main;
+    const g = L.featureGroup([main]);
+    ex.forEach(p => { const l = L.polyline(p, st); l._lvl = it.level; g.addLayer(l); });
+    if (!d || it.coords.length < 2) return g;
+    const s2 = Object.assign({}, st, {weight:lineWeight(it, 2)}, st.dashArray ? {dashArray:dashFor(lineWeight(it, 2))} : {});
     for (const sgn of [1, -1]) { const l = L.polyline(cutPieces(offsetLine(cs, sgn * d), it.cuts), s2); l._lvl = 2; g.addLayer(l); }
     return g;
   }
@@ -1210,6 +1213,31 @@ function lineT(cs, ll) {
   }
   return bt;
 }
+// Démultiplication (it.splits = [{a, b, n, e, mode}]) : entre a et b (fractions le long de la ligne),
+// la ligne devient n lignes parallèles écartées de e m ; 'fuseau' = elles partent du 1er point et se rejoignent au 2e.
+function splitPolys(cs, splits, cuts) {
+  const out = []; if (!splits || !splits.length || cs.length < 2) return out;
+  const {xy, acc, tot} = lineLens(cs), c0 = cs[0], n0 = xy.length;
+  const at = s => { let i = 0; while (i < n0 - 2 && acc[i + 1] < s) i++; const a = xy[i], b = xy[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, t = s - acc[i]; return [a[0] + ux * t, a[1] + uy * t, -uy, ux]; };
+  const cut = (cuts || []).map(c => [Math.min(c[0], c[1]) * tot, Math.max(c[0], c[1]) * tot]);
+  for (const sp of splits) {
+    const n = Math.max(1, Math.min(8, sp.n | 0)); if (n < 2) continue;
+    const s1 = Math.min(sp.a, sp.b) * tot, s2 = Math.max(sp.a, sp.b) * tot, L0 = s2 - s1; if (!(L0 > 0)) continue;
+    const e = +sp.e || 1, W = (n - 1) / 2 * e, R = sp.mode === 'net' ? 0 : Math.min(L0 / 2.5, Math.max(2, 3 * W));
+    const g = s => { if (!R) return 1; const f = Math.max(0, Math.min(1, Math.min(s - s1, s2 - s) / R)); return f * f * (3 - 2 * f); };
+    const steps = Math.max(2, Math.min(800, Math.ceil(L0 / 0.25)));
+    for (let k = 0; k < n; k++) {
+      const o = (k - (n - 1) / 2) * e; let cur = [];
+      for (let j = 0; j <= steps; j++) {
+        const sv = s1 + L0 * j / steps;
+        if (cut.some(([a, b]) => sv > a && sv < b)) { if (cur.length > 1) out.push(cur); cur = []; continue; }
+        const [x, y, nx, ny] = at(sv), oo = o * g(sv); cur.push(off(c0, x + nx * oo, y + ny * oo));
+      }
+      if (cur.length > 1) out.push(cur);
+    }
+  }
+  return out;
+}
 function cutPieces(cs, cuts) {
   if (!cuts || !cuts.length || cs.length < 2) return cs;
   const {acc, tot} = lineLens(cs), at = t => { const s = t * tot; let i = 1; while (i < acc.length - 1 && acc[i] < s) i++; const f = (s - acc[i - 1]) / ((acc[i] - acc[i - 1]) || 1); return [cs[i - 1][0] + (cs[i][0] - cs[i - 1][0]) * f, cs[i - 1][1] + (cs[i][1] - cs[i - 1][1]) * f]; };
@@ -1302,9 +1330,9 @@ function setMode(t) {
 function updHint() {
   const h = $('hint');
   $('bRule').classList.toggle('on', mode === 'regle');
-  $('bLines').classList.toggle('on', mode === 'coupure' || mode === 'pinsel');
-  if (mode === 'pinsel') {
-    $('hintTxt').textContent = 'Contraindre : touchez le réseau à faire passer par des points.';
+  $('bLines').classList.toggle('on', mode === 'coupure' || mode === 'pinsel' || mode === 'demul');
+  if (mode === 'pinsel' || mode === 'demul') {
+    $('hintTxt').textContent = mode === 'demul' ? 'Démultiplier : touchez le réseau à diviser.' : 'Contraindre : touchez le réseau à faire passer par des points.';
     $('hintBtns').innerHTML = '<button class="btn" data-h="quit">Annuler</button>';
     h.style.display = 'block'; return;
   }
@@ -1333,6 +1361,7 @@ function updHint() {
 $('hintBtns').onclick = e => {
   const a = e.target.closest('button')?.dataset.h; if (!a) return;
   if (a === 'tipx' && tipWork) { const t = tipWork; tipWork = null; $('hint').style.display = 'none'; if (!t.stamp) openItem(t.id, t.it); return; }
+  if (a === 'demx' && tipWork && tipWork.demul) { const t = tipWork; tipWork = null; $('hint').style.display = 'none'; draw(); return; }
   if (a === 'pinundo' && tipWork && tipWork.pins) { tipWork.it.pins.pop(); pinPreview(); return; }
   if (a === 'quit') setMode(null);
   if (a === 'here' && myPos) addPt(L.latLng(myPos));
@@ -1382,12 +1411,18 @@ function addPt(ll) {
 function finish() { const g = mode, c = pts.slice(); setMode(null); newItem(g, c); }
 map.on('click', e => {
   if (tipWork && tipWork.stamp) { pasteAt(e.latlng); return; }
+  if (tipWork && tipWork.demul) { const t = tipWork; t.ts.push(lineT(lineCs(t.it), e.latlng)); if (t.ts.length < 2) { demulPreview(); return; }
+    $('hint').style.display = 'none';
+    if (Math.abs(t.ts[0] - t.ts[1]) < 1e-3) toast('Les deux points sont au même endroit');
+    else t.it.splits = (t.it.splits || []).concat([{a:Math.min(...t.ts), b:Math.max(...t.ts), n:2, e:1, mode:demulMode}]);
+    setTimeout(() => { tipWork = null; openItem(t.id, t.it); }, 0); return; }
   if (tipWork && tipWork.pins) { tipWork.it.pins.push([e.latlng.lat, e.latlng.lng]); pinPreview(); return; }
   if (tipWork) { const t = tipWork, d = dxy(t.it.coords[0], [e.latlng.lat, e.latlng.lng]); t.it.armAz = Math.atan2(d[1], d[0]); t.it.armLen = Math.hypot(d[0], d[1]); tipWork = null; $('hint').style.display = 'none'; openItem(t.id, t.it); return; }
-  if (mode === 'pinsel') {
+  if (mode === 'pinsel' || mode === 'demul') {
     const n = nearObj(e.latlng), it = n && !n.place && S.items.find(x => x.id === n.id);
     if (!it || it.geom !== 'ligne' || !isNet(it)) { toast('Touchez une ligne de réseau'); return; }
-    if (!canEdit(it)) { toast('Vous ne pouvez contraindre que vos propres réseaux'); return; }
+    if (!canEdit(it)) { toast('Vous ne pouvez modifier que vos propres réseaux'); return; }
+    if (mode === 'demul') { setMode(null); startDemul(it.id, JSON.parse(JSON.stringify(it))); return; }
     setMode(null); openItem(it.id); $('sPin')?.click(); return;
   }
   if (mode) addPt(e.latlng);
@@ -1395,7 +1430,7 @@ map.on('click', e => {
 const linesMenu = $('linesMenu');
 $('bLines').onclick = e => {
   e.stopPropagation();
-  if (mode === 'coupure' || mode === 'pinsel') { setMode(null); return; }
+  if (mode === 'coupure' || mode === 'pinsel' || mode === 'demul') { setMode(null); return; }
   if (linesMenu.classList.toggle('open')) { const r = $('bLines').getBoundingClientRect(); linesMenu.style.top = r.top + 'px'; linesMenu.style.right = (innerWidth - r.left + 8) + 'px'; }
 };
 linesMenu.onclick = e => { const b = e.target.closest('[data-lt]'); if (!b || b.disabled) return; linesMenu.classList.remove('open'); setMode(b.dataset.lt); };
@@ -1404,6 +1439,19 @@ $('bRule').onclick = () => setMode(mode === 'regle' ? null : 'regle');
 $('tools').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.t === 'image') { setMode(null); stopEdit(true); $('imgIn').click(); return; } setMode(mode === b.dataset.t ? null : b.dataset.t); };
 
 const pinIcon = () => L.divIcon({className:'', iconSize:[30, 30], iconAnchor:[15, 15], html:'<div style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;cursor:move"><div style="width:14px;height:14px;border-radius:50%;background:#f5b041;border:2px solid #fff;box-shadow:0 0 3px #000"></div></div>'});
+let demulMode = 'fuseau';
+function startDemul(id, it) {
+  setMode(null); tipWork = {demul:true, id, it, ts:[]}; demulPreview(); $('hint').style.display = 'block';
+  setTimeout(() => { if (layers[id] && tipWork && tipWork.demul) group.removeLayer(layers[id]); }, 30);
+}
+function demulPreview() {
+  const t = tipWork; if (!t || !t.demul) return;
+  temp.clearLayers(); shapeOf(t.it, true).addTo(temp);
+  const cs = lineCs(t.it), {acc, tot} = lineLens(cs);
+  t.ts.forEach(v => { const s = v * tot; let i = 1; while (i < acc.length - 1 && acc[i] < s) i++; const f = (s - acc[i - 1]) / ((acc[i] - acc[i - 1]) || 1); L.marker([cs[i - 1][0] + (cs[i][0] - cs[i - 1][0]) * f, cs[i - 1][1] + (cs[i][1] - cs[i - 1][1]) * f], {icon:pinIcon(), interactive:false}).addTo(temp); });
+  $('hintTxt').textContent = `Touchez sur la ligne le début puis la fin du tronçon à diviser (${t.ts.length}/2).`;
+  $('hintBtns').innerHTML = '<button class="btn" data-h="demx">Annuler</button>';
+}
 function startPins(id, it) {
   setMode(null); tipWork = {pins:true, id, it};
   $('hintTxt').textContent = "Touchez les endroits par où le réseau doit passer. Au-delà du premier et du dernier point, il rejoint son tracé naturel sur 5 fois l'écart.";
@@ -1584,6 +1632,7 @@ function readForm(it) {
   Object.assign(it, {cat:val('fCat'), name:val('fName').trim(), color:val('fCol'), notes:val('fNotes').trim(), date:val('fDate')});
   if (!VRANGE[it.cat]) it.vib = '';
   if ($('fRot')) { it.rot = +val('fRot'); $('rotV').textContent = it.rot + '°'; }
+  (it.splits || []).forEach((x, i) => { if (!$('fSn' + i)) return; x.n = +val('fSn' + i); x.e = +val('fSe' + i); x.mode = segVal('smode' + i) || x.mode; $('snV' + i).textContent = x.n; $('seV' + i).textContent = String(x.e).replace('.', ',') + ' m'; });
   if ($('fPow') && STONES.has(it.cat)) { it.power = +val('fPow'); $('powV').textContent = it.power; } else delete it.power;
   if (segVal('ipriv')) it.privacy = segVal('ipriv');
   if ($('fPlace')) { it.placeId = val('fPlace'); if (it.placeId) S.lastPlace = it.placeId; }
@@ -1622,6 +1671,11 @@ function openItem(id, work) {
   <label class="f">Notes, méthode de détection<textarea id="fNotes">${esc(it.notes)}</textarea></label>
   ${(!orig || canEdit(orig)) ? '<p class="note">Pour déplacer cet objet en entier, faites glisser la poignée ✥ au centre de l\'objet, puis touchez « Enregistrer ».' + (it.geom === 'ligne' ? ' Pour déplacer une extrémité, faites glisser son petit carré blanc.' : '') + '</p>' : ''}
   ${it.geom === 'ligne' && isNet(it) && (!orig || canEdit(orig)) ? `<div class="row"><button class="btn" id="sPin" type="button">Contraindre (points de passage)</button>${(it.pins || []).length ? `<button class="btn" id="sUnpin" type="button">Retirer les points de contrainte (${it.pins.length})</button>` : ''}</div>${(it.pins || []).length ? '<p class="note">Points de contrainte : ronds orange, à faire glisser ; touchez-en un pour le retirer. Le tracé naturel est en pointillé blanc.</p>' : ''}` : ''}
+  ${it.geom === 'ligne' && isNet(it) && (it.splits || []).length && (!orig || canEdit(orig)) ? `<div id="splitBox">${it.splits.map((x, i) => `<label class="f" style="margin-top:12px"><b>Démultiplication${it.splits.length > 1 ? ' ' + (i + 1) : ''}</b></label>
+  <label class="f">Nombre de lignes : <b id="snV${i}">${x.n}</b><input id="fSn${i}" type="range" min="1" max="8" step="1" value="${x.n}"></label>
+  <label class="f">Écartement entre les lignes : <b id="seV${i}">${String(x.e).replace('.', ',')} m</b><input id="fSe${i}" type="range" min="0.2" max="5" step="0.1" value="${x.e}"></label>
+  ${seg('smode' + i, [['fuseau', 'En fuseau'], ['net', 'Coupées net']], x.mode || 'fuseau')}
+  <div class="row"><button class="btn" type="button" data-sdel="${i}">Retirer cette démultiplication</button></div>`).join('')}</div>` : ''}
   ${orig && canEdit(orig) && it.geom === 'ligne' && (sideDist(it) || (it.cuts || []).length) ? `<div class="row">${sideDist(it) ? '<button class="btn" id="sSides">Rendre les 2 lignes de niveau 2 indépendantes</button>' : ''}${(it.cuts || []).length ? `<button class="btn" id="sUncut">Retirer les coupures (${it.cuts.length})</button>` : ''}</div>` : ''}
   ${orig && !isUser() ? `<div class="row"><button class="btn" id="sDup" type="button">⧉ Dupliquer</button></div>${matchMedia('(pointer:fine)').matches ? '<p class="note">Sur ordinateur : Ctrl+C sur cette fiche, puis Ctrl+V à l\'endroit de la souris, autant de fois que voulu.</p>' : ''}` : ''}
   ${dateLine(it)}
@@ -1683,6 +1737,7 @@ function openItem(id, work) {
   };
   $('sX').onclick = closeSheet;
   if ($('sDup')) $('sDup').onclick = () => { readForm(it); clip = copyOf(it); closeSheet(); startStamp(); };
+  if ($('splitBox')) $('splitBox').onclick = e => { const del = e.target.closest('[data-sdel]'); if (del) { readForm(it); it.splits.splice(+del.dataset.sdel, 1); openItem(id, it); return; } if (e.target.closest('[data-seg]')) setTimeout(() => { readForm(it); preview(); }, 0); };
   if ($('sPin')) $('sPin').onclick = () => { readForm(it); if (!it.pins) it.pins = []; closeSheet(); startPins(id, it); };
   if ($('sUnpin')) $('sUnpin').onclick = () => { readForm(it); it.pins = []; openItem(id, it); };
   if ($('sUncut')) $('sUncut').onclick = () => { readForm(it); it.cuts = []; Object.assign(orig, it); touch(orig, 'phenomene'); save(); closeSheet(); draw(); toast('Coupures retirées'); };
@@ -2674,7 +2729,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796808340';
+const BUILD = '1796808593';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
