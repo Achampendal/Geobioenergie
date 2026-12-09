@@ -1793,12 +1793,13 @@ const showAuth = () => !isUser();
 function readOnly(x) { if (canEdit(x)) { if (!mine(x)) sheet.querySelector('h2').insertAdjacentHTML('afterend', `<p class="ro">Relevé de ${esc(x.auteur)} : vous le modifiez en tant qu'administrateur.</p>`); return; } sheet.querySelector('#sOk')?.remove(); sheet.querySelector('#sDel')?.remove(); sheet.querySelectorAll('input,select,textarea,.seg button').forEach(e => e.disabled = true); sheet.querySelector('h2').insertAdjacentHTML('afterend', `<p class="ro">${showAuth() ? 'Relevé de ' + esc(x.auteur) : 'Relevé de l\'équipe'} : vous pouvez le consulter${isUser() ? ' et donner votre avis' : ''}, seul son auteur peut le modifier.</p>`); }
 function wireDel(fn) { const b = sheet.querySelector('#sDel'); if (!b) return; b.onclick = () => { if (b.dataset.sure) { fn(); return; } b.dataset.sure = 1; b.textContent = 'Confirmer la suppression'; }; }
 
-/* cadrer l'objet ouvert : zoome si on est trop loin, sans dézoomer si on est déjà proche */
+/* cadrer l'objet ouvert : garder le zoom, recentrer seulement si l'objet n'est pas visible */
 function focusOn(b) {
   if (!b || !b.isValid()) return false;
   const mob = innerWidth < 760, here = map.getBounds();
-  if (map.getZoom() >= 16 && here.contains(b)) return false;
-  map.fitBounds(b, {maxZoom:19, paddingTopLeft:[30, 80], paddingBottomRight:mob ? [70, Math.round(innerHeight * 0.62) + 20] : [450, 30]});
+  // règle d'Al : ne jamais changer le zoom en ouvrant un objet ; on recentre seulement s'il est hors de l'écran
+  if (here.intersects(b)) return false;
+  map.panTo(b.getCenter());
   return true;
 }
 function itemBounds(it) {
@@ -2969,7 +2970,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796831679';
+const BUILD = '1796832078';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
