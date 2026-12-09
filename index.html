@@ -1045,11 +1045,13 @@ const KM = 111320, rad = d => d * Math.PI / 180;
 const off = (c, dx, dy) => [c[0] + dy / KM, c[1] + dx / (KM * Math.cos(rad(c[0])))];
 const dxy = (c, p) => [(p[1] - c[1]) * KM * Math.cos(rad(c[0])), (p[0] - c[0]) * KM];
 const VTX = [[0, 0], [2 * Math.PI, 2.4], [4 * Math.PI, 6.4], [6 * Math.PI, 13]];
-function vortexPath(c) {
-  const out = [];
+// rot = azimut (0 = nord, 90 = est) de l'extrémité extérieure ; 90 par défaut (tracé d'origine)
+const vtxTip = (c, rot) => off(c, VTX[3][1] * Math.sin(rad(rot ?? 90)), VTX[3][1] * Math.cos(rad(rot ?? 90)));
+function vortexPath(c, rot) {
+  const out = [], a = rad(90 - (rot ?? 90));
   for (let t = 0; t <= 6 * Math.PI + 1e-9; t += Math.PI / 24) {
     const k = Math.min(2, Math.floor(t / (2 * Math.PI))), [t0, r0] = VTX[k], [t1, r1] = VTX[k + 1], r = r0 + (r1 - r0) * (t - t0) / (t1 - t0);
-    out.push(off(c, r * Math.cos(t), r * Math.sin(t)));
+    out.push(off(c, r * Math.cos(t + a), r * Math.sin(t + a)));
   }
   return out;
 }
@@ -1071,7 +1073,7 @@ function shapeOf(it, preview) {
     armLines(it).forEach(l => L.polyline(l, {color:it.color, weight:3, opacity:.95, lineCap:'round', lineJoin:'round'}).addTo(g));
     return g;
   }
-  if (it.geom === 'vortex') return L.featureGroup([L.polyline(vortexPath(it.coords[0]), {color:it.color, weight:3, opacity:.95, lineCap:'round'}), L.circleMarker(it.coords[0], {radius:5, color:'#fff', weight:2, fillColor:it.color, fillOpacity:1})]);
+  if (it.geom === 'vortex') return L.featureGroup([L.polyline(vortexPath(it.coords[0], it.rot), {color:it.color, weight:3, opacity:.95, lineCap:'round'}), L.circleMarker(it.coords[0], {radius:5, color:'#fff', weight:2, fillColor:it.color, fillOpacity:1})]);
   if (it.geom === 'ligne') {
     const cs = lineCs(it), dv = deviate(it, cs), main = L.polyline(cutPieces(dv, it.cuts), dv === it.coords ? st : Object.assign({}, st, {smoothFactor:0.3})); main._lvl = it.level;
     const d = sideDist(it);
@@ -1520,6 +1522,7 @@ let tipWork = null;
 function readForm(it) {
   Object.assign(it, {cat:val('fCat'), name:val('fName').trim(), color:val('fCol'), notes:val('fNotes').trim(), date:val('fDate')});
   if (!VRANGE[it.cat]) it.vib = '';
+  if ($('fRot')) { it.rot = +val('fRot'); $('rotV').textContent = it.rot + '°'; }
   if ($('fPow') && STONES.has(it.cat)) { it.power = +val('fPow'); $('powV').textContent = it.power; } else delete it.power;
   if (segVal('ipriv')) it.privacy = segVal('ipriv');
   if ($('fPlace')) { it.placeId = val('fPlace'); if (it.placeId) S.lastPlace = it.placeId; }
@@ -1542,7 +1545,7 @@ function openItem(id, work) {
   <div id="armBox"><p class="note" id="armNote"></p><button class="btn" id="sTip" type="button">Placer la pointe d'un bras</button></div>` : '';
   const zfill = it.geom === 'zone' ? `<label class="f">Couleur de l'intérieur<input id="fFill" type="color" value="${esc(it.fill || it.color)}"></label>
   <label class="f">Transparence de l'intérieur : <b id="trVal">${Math.round(100 - (it.fillOp ?? .25) * 100)} %</b><input id="fTr" type="range" min="0" max="100" step="5" value="${Math.round(100 - (it.fillOp ?? .25) * 100)}"></label>` : '';
-  const vnote = it.geom === 'vortex' ? '<p class="note">Spirale à 3 spires de 2,40 m, 6,40 m et 13 m de rayon, à l\'échelle réelle.</p>' : '';
+  const vnote = it.geom === 'vortex' ? `<p class="note">Spirale à 3 spires de 2,40 m, 6,40 m et 13 m de rayon, à l'échelle réelle.</p><label class="f">Orientation de l'extrémité : <b id="rotV">${Math.round(it.rot ?? 90)}°</b><input id="fRot" type="range" min="0" max="359" step="1" value="${Math.round(it.rot ?? 90)}"><small style="display:block;color:var(--mute)">0° = nord, 90° = est. Vous pouvez aussi faire glisser le carré blanc au bout de la spirale.</small></label>` : '';
   const geomN = {point:'Point', ligne:'Ligne', cercle:'Cheminée', zone:'Zone', vortex:'Vortex'}[it.geom];
   sheet.innerHTML = `<h2>${id ? esc(it.name || CATS[it.cat].n) : 'Nouveau phénomène'} <small style="color:var(--mute);font-size:14px;font-weight:400">${geomN}</small></h2>
   ${!orig || mine(orig) ? `<label class="f">Partage</label>${seg('ipriv', withAdm([['partage', 'Partagé avec l\'équipe'], ['prive', 'Privé (cet appareil seulement)']], it.privacy), it.privacy || 'partage')}` : ''}
@@ -1584,11 +1587,18 @@ function openItem(id, work) {
     let last = null;
     mvH = L.marker(centroid(it), {draggable:true, zIndexOffset:3000, title:'Déplacer', icon:L.divIcon({className:'', iconSize:[38, 38], iconAnchor:[19, 19], html:'<div class="mvh">✥</div>'})});
     mvH.on('dragstart', e => { last = e.target.getLatLng(); });
-    mvH.on('drag', e => { const ll = e.target.getLatLng(), dl = ll.lat - last.lat, dg = ll.lng - last.lng; last = ll; it.coords = it.coords.map(c => [c[0] + dl, c[1] + dg]); if (it.pins) it.pins = it.pins.map(c => [c[0] + dl, c[1] + dg]); drawShape(); vxUpd(); });
+    mvH.on('drag', e => { const ll = e.target.getLatLng(), dl = ll.lat - last.lat, dg = ll.lng - last.lng; last = ll; it.coords = it.coords.map(c => [c[0] + dl, c[1] + dg]); if (it.pins) it.pins = it.pins.map(c => [c[0] + dl, c[1] + dg]); drawShape(); vxUpd(); if (rotH) rotH.setLatLng(vtxTip(it.coords[0], it.rot)); });
     mvH.on('click', e => L.DomEvent.stop(e));
   }
   const drawShape = () => { if (shp) temp.removeLayer(shp); shp = shapeOf(it, true).addTo(temp); if (id) fadeLayer(shp, fadeF(id)); };
+  let rotH = null;
   const preview = () => { temp.clearLayers(); drawShape(); if (mvH) mvH.setLatLng(centroid(it)).addTo(temp);
+    if (it.geom === 'vortex' && (!orig || canEdit(orig))) {
+      rotH = L.marker(vtxTip(it.coords[0], it.rot), {icon:vIcon, draggable:true, zIndexOffset:2900, title:'Tourner la spirale'}).addTo(temp);
+      rotH.on('drag', e => { const ll = e.target.getLatLng(), q = dxy(it.coords[0], [ll.lat, ll.lng]); it.rot = Math.round(Math.atan2(q[0], q[1]) * 180 / Math.PI + 360) % 360; if ($('fRot')) { $('fRot').value = it.rot; $('rotV').textContent = it.rot + '°'; } drawShape(); });
+      rotH.on('dragend', () => rotH.setLatLng(vtxTip(it.coords[0], it.rot)));
+      rotH.on('click', e => L.DomEvent.stop(e));
+    }
     if (edLine && (it.pins || []).length) {
       L.polyline(natCs(it), {color:'#fff', weight:1.5, dashArray:'4 6', opacity:.7, interactive:false}).addTo(temp);
       it.pins.forEach((c, i) => { const m = L.marker(c, {icon:pinIcon(), draggable:true, zIndexOffset:2900, title:'Point de contrainte'}).addTo(temp);
@@ -2564,7 +2574,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796803252';
+const BUILD = '1796804099';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
