@@ -1368,6 +1368,7 @@ function setMode(t) {
   if (t && typeof stopEdit === 'function' && editing) stopEdit(true);
   mode = t; pts = []; temp.clearLayers(); lastMove = null;
   t === 'multisel' ? map.dragging.disable() : map.dragging.enable();
+  map.getContainer().style.touchAction = t === 'multisel' ? 'none' : '';
   document.querySelectorAll('.tools button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   t ? map.doubleClickZoom.disable() : map.doubleClickZoom.enable();
   closeSheet(); updHint();
@@ -1603,6 +1604,7 @@ function undoMove() {
   const redraw = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; draw(); mselDraw(); }); };
   box.addEventListener('pointerdown', e => {
     if (mode !== 'multisel' || !e.isPrimary || e.button > 0 || e.target.closest('.leaflet-control')) return;
+    if (e.pointerType !== 'mouse') e.preventDefault();
     const p = xy(e), ll = map.containerPointToLatLng(p);
     let n = null; for (const id in layers) { const l = layers[id]; if (l._icon && l._icon.contains(e.target)) { n = {id}; break; } }
     n = n || nearObj(ll);
@@ -1628,7 +1630,7 @@ function undoMove() {
     if (!g) return;
     removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
     const t = g; g = null; objHit = Date.now();
-    if (e.type === 'pointercancel') { if (t.kind === 'move' && t.moved) { moveBy(t.snap, 0, 0); draw(); mselDraw(); } temp.clearLayers(); return; }
+    if (e.type === 'pointercancel' && !t.moved) { temp.clearLayers(); return; }
     if (t.moved && t.kind === 'move') {
       const ll = map.containerPointToLatLng(xy(e));
       moveBy(t.snap, ll.lat - t.ll.lat, ll.lng - t.ll.lng);
@@ -2970,7 +2972,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796832078';
+const BUILD = '1796832284';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
