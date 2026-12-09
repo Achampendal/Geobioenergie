@@ -1263,7 +1263,7 @@ function draw() {
     const m = L.marker([p.lat, p.lng], {icon:icons.lieu(), title:p.name});
     m.on('click', ev => { if (mode || tipWork || (typeof editing !== 'undefined' && editing)) { map.fire('click', {latlng:ev.latlng}); return; } objHit = Date.now(); openPlace(p.id); });
     if (S.hide['a_' + (p.auteur || '')]) continue;
-    m.bindTooltip(() => `<b>${esc(p.name || 'Lieu')}</b>${p.type ? '<br>' + esc(p.type) : ''}` + (photoUrl[p.id] ? `<img src="${photoUrl[p.id]}" alt="" style="display:block;max-width:180px;max-height:140px;margin-top:6px;border-radius:6px">` : ''), {direction:'top', offset:[0, -28]});
+    m.bindTooltip(() => `<b>${esc(p.name || 'Lieu')}</b>${p.type ? '<br>' + esc(p.type) : ''}` + (firstPhoto(p.id) ? `<img src="${firstPhoto(p.id)}" alt="" style="display:block;max-width:180px;max-height:140px;margin-top:6px;border-radius:6px">` : ''), {direction:'top', offset:[0, -28]});
     m.addTo(group); layers[p.id] = m; fadeLayer(m, fadeF(p.id));
   }
   for (const it of S.items) {
@@ -1273,7 +1273,7 @@ function draw() {
       ly = L.marker(it.coords[0], {icon:icons.point(it), title:it.name || CATS[it.cat].n});
     } else ly = shapeOf(it);
     ly.on('click', ev => { if (mode === 'coupure' && !cutPts && it.geom === 'ligne') { L.DomEvent.stop(ev); if (!canEdit(it)) { toast('Vous ne pouvez couper que vos propres lignes'); return; } cutSel.has(it.id) ? cutSel.delete(it.id) : cutSel.add(it.id); preview(); return; } if (mode || tipWork || (typeof editing !== 'undefined' && editing)) { if (ev.target instanceof L.Marker) map.fire('click', {latlng:ev.latlng}); return; } L.DomEvent.stop(ev); objHit = Date.now(); openItem(it.id); });
-    ly.bindTooltip(() => tipFor(it) + (photoUrl[it.id] ? `<img src="${photoUrl[it.id]}" alt="" style="display:block;max-width:180px;max-height:140px;margin-top:6px;border-radius:6px">` : ''), {sticky:it.geom !== 'point', direction:'top', offset:it.geom === 'point' ? [0, -14] : [0, -8]});
+    ly.bindTooltip(() => tipFor(it) + (firstPhoto(it.id) ? `<img src="${firstPhoto(it.id)}" alt="" style="display:block;max-width:180px;max-height:140px;margin-top:6px;border-radius:6px">` : ''), {sticky:it.geom !== 'point', direction:'top', offset:it.geom === 'point' ? [0, -14] : [0, -8]});
     ly.addTo(group); layers[it.id] = ly; fadeLayer(ly, fadeF(it.id));
   }
 }
@@ -1503,14 +1503,14 @@ function openPlace(id, coords) {
     Object.assign(p, {name:val('fName').trim() || 'Lieu sans nom', type:val('fType'), address:val('fAddr').trim(), notes:val('fNotes').trim(), date:val('fDate'), privacy:segVal('priv') || 'prive', maj:Date.now()});
     if (!p.auteur) p.auteur = S.me;
     if (!id) { p.id = uid(); S.places.push(p); }
-    touch(p, 'lieu'); if (S.photos[p.id]) S.dirty['photo:' + p.id] = 'photo';
+    touch(p, 'lieu'); markPhotos(p.id);
     save(); closeSheet(); draw(); toast('Lieu enregistré');
   };
   $('sX').onclick = closeSheet;
   if (id) renderPhoto(p);
   readOnly(p);
   if (id) wireVop(id, f => fadeLayer(layers[id], f));
-  wireDel(() => { S.places = S.places.filter(x => x.id !== id); tomb(id, 'lieu'); if (S.photos[id]) { delete S.photos[id]; delete photoUrl[id]; idb.del('photo:' + id); S.dirty['photo:' + id] = 'photo'; } S.items.forEach(i => { if (i.placeId === id) { i.placeId = ''; if (mine(i)) touch(i, 'phenomene'); } }); S.images.forEach(m => { if (m.placeId === id) { m.placeId = ''; if (mine(m)) touch(m, 'image'); } }); save(); closeSheet(); draw(); toast('Lieu supprimé'); });
+  wireDel(() => { S.places = S.places.filter(x => x.id !== id); tomb(id, 'lieu'); dropPhotos(id); S.items.forEach(i => { if (i.placeId === id) { i.placeId = ''; if (mine(i)) touch(i, 'phenomene'); } }); S.images.forEach(m => { if (m.placeId === id) { m.placeId = ''; if (mine(m)) touch(m, 'image'); } }); save(); closeSheet(); draw(); toast('Lieu supprimé'); });
 }
 
 function newItem(geom, coords) {
@@ -1619,7 +1619,7 @@ function openItem(id, work) {
     let tgt = orig;
     if (orig) Object.assign(orig, it); else { it.id = uid(); S.items.push(it); tgt = it; }
     if (!tgt.auteur) tgt.auteur = S.me;
-    touch(tgt, 'phenomene'); if (S.photos[tgt.id]) S.dirty['photo:' + tgt.id] = 'photo';
+    touch(tgt, 'phenomene'); markPhotos(tgt.id);
     save(); closeSheet(); draw(); toast(tgt.privacy === 'prive' ? 'Enregistré en privé, sur cet appareil seulement' : tgt.privacy === 'admin' ? 'Enregistré, visible des Admins seulement' : 'Phénomène enregistré');
   };
   $('sX').onclick = closeSheet;
@@ -1636,7 +1636,7 @@ function openItem(id, work) {
   if (orig) readOnly(orig);
   if (id) wireVop(id, f => fadeLayer(temp, f));
   if ($('voteBox')) { if (!canEdit(orig)) sheet.querySelector('.ro')?.after($('voteBox')); renderVotes(orig); }
-  wireDel(() => { S.items = S.items.filter(x => x.id !== id); tomb(id, 'phenomene'); if (S.photos[id]) { delete S.photos[id]; delete photoUrl[id]; idb.del('photo:' + id); S.dirty['photo:' + id] = 'photo'; } save(); closeSheet(); draw(); toast('Phénomène supprimé'); });
+  wireDel(() => { S.items = S.items.filter(x => x.id !== id); tomb(id, 'phenomene'); dropPhotos(id); save(); closeSheet(); draw(); toast('Phénomène supprimé'); });
 }
 
 function renderNetVotes(it) {
@@ -2180,27 +2180,62 @@ async function fileToCanvas(file) {
 /* ---------- photo d'information (illustration d'un objet, jamais posée sur la carte) ---------- */
 const photoUrl = {};
 async function loadPhoto(itemId) { if (!S.photos[itemId]) { delete photoUrl[itemId]; return null; } if (!photoUrl[itemId]) { const s = await idb.get('photo:' + itemId); if (s) photoUrl[itemId] = s; } return photoUrl[itemId] || null; }
+// jusqu'à 3 photos par objet : emplacements id, id#2, id#3 (stockés 'photo:<emplacement>')
+const PSLOTS = id => [id, id + '#2', id + '#3'];
+const firstPhoto = id => PSLOTS(id).map(k => photoUrl[k]).find(Boolean);
+function markPhotos(id) { PSLOTS(id).forEach(k => { if (S.photos[k]) S.dirty['photo:' + k] = 'photo'; }); }
+function dropPhoto(k) { delete S.photos[k]; delete photoUrl[k]; idb.del('photo:' + k); S.dirty['photo:' + k] = 'photo'; }
+function dropPhotos(id) { PSLOTS(id).forEach(k => { if (S.photos[k]) dropPhoto(k); }); }
 function renderPhoto(it) {
   const box = $('photoBox'); if (!box) return;
-  const ed = canEdit(it), has = !!S.photos[it.id];
-  box.innerHTML = `<label class="f">Photo d'information</label>${has ? '<img id="phImg" alt="" style="display:block;max-width:100%;max-height:320px;border-radius:10px;margin:4px 0 8px;cursor:zoom-in">' : (ed ? '' : '<p class="note">Aucune photo.</p>')}
-    ${ed ? `<div class="row"><button class="btn" id="phAdd">${has ? 'Changer la photo' : 'Ajouter une photo'}</button>${has ? '<button class="btn" id="phDel">Retirer la photo</button>' : ''}</div><p class="note">Pour illustrer l'objet (pas un relevé) : elle apparaît ici et dans l'infobulle, jamais sur la carte. Allégée automatiquement à 200 Ko.</p>` : ''}`;
-  if (has) loadPhoto(it.id).then(s => { const im = $('phImg'); if (im && s) { im.src = s; im.onclick = () => window.open(s, '_blank'); } });
-  if ($('phDel')) $('phDel').onclick = () => { delete S.photos[it.id]; delete photoUrl[it.id]; idb.del('photo:' + it.id); S.dirty['photo:' + it.id] = 'photo'; save(); renderPhoto(it); toast('Photo retirée'); };
+  const ed = canEdit(it), ks = PSLOTS(it.id).filter(k => S.photos[k]), free = PSLOTS(it.id).find(k => !S.photos[k]);
+  box.innerHTML = `<label class="f">Photos d'information${ks.length ? ` (${ks.length}/3)` : ''}</label>`
+    + (ks.length ? `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 8px">${ks.map((k, i) => `<div style="position:relative"><img data-ph="${i}" alt="Photo ${i + 1}" style="display:block;width:96px;height:96px;object-fit:cover;border-radius:10px;cursor:zoom-in;background:var(--line)">${ed ? `<button type="button" data-phdel="${k}" aria-label="Retirer cette photo" style="position:absolute;top:-8px;right:-8px;width:28px;height:28px;border-radius:50%;border:2px solid #fff;background:#222;color:#fff;font-size:16px;line-height:22px;padding:0;cursor:pointer">×</button>` : ''}</div>`).join('')}</div>` : (ed ? '' : '<p class="note">Aucune photo.</p>'))
+    + (ed ? `${free ? '<div class="row"><button class="btn" id="phAdd" type="button">Ajouter une photo</button></div>' : ''}<p class="note">Jusqu'à 3 photos pour illustrer l'objet (pas un relevé). La première apparaît aussi dans l'infobulle, jamais sur la carte. Touchez une photo pour l'agrandir. Chacune est allégée automatiquement à 200 Ko.</p>`
+      : (ks.length ? '<p class="note">Touchez une photo pour l\'agrandir.</p>' : ''));
+  Promise.all(ks.map(loadPhoto)).then(srcs => box.querySelectorAll('[data-ph]').forEach(im => {
+    const i = +im.dataset.ph; if (srcs[i]) im.src = srcs[i];
+    im.onclick = () => { const ok = srcs.filter(Boolean); viewPhotos(ok, Math.max(0, ok.indexOf(srcs[i]))); };
+  }));
+  box.querySelectorAll('[data-phdel]').forEach(bt => bt.onclick = () => { dropPhoto(bt.dataset.phdel); save(); renderPhoto(it); toast('Photo retirée'); });
   if ($('phAdd')) $('phAdd').onclick = () => {
     const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
     inp.onchange = async () => {
       const f = inp.files[0]; if (!f) return;
+      const k = PSLOTS(it.id).find(x => !S.photos[x] && !phBusy.has(x)); if (!k) { toast('3 photos au maximum'); return; }
+      phBusy.add(k);
       try {
         toast('Préparation de la photo…');
         const {blob} = await compress(await fileToCanvas(f), 200000), src = await dataUrl(blob);
-        await idb.set('photo:' + it.id, src); photoUrl[it.id] = src;
-        S.photos[it.id] = {maj:Date.now(), auteur:S.me || ''}; S.dirty['photo:' + it.id] = 'photo'; save();
+        await idb.set('photo:' + k, src); photoUrl[k] = src;
+        S.photos[k] = {maj:Date.now(), auteur:S.me || ''}; S.dirty['photo:' + k] = 'photo'; save();
         renderPhoto(it); toast(`Photo ajoutée (${Math.round(blob.size / 1024)} Ko)`);
-      } catch (e) { toast('Photo illisible ou trop lourde'); }
+      } catch (e) { toast('Photo illisible ou trop lourde'); } finally { phBusy.delete(k); }
     };
     inp.click();
   };
+}
+const phBusy = new Set();
+// agrandissement plein écran dans l'application (croix, flèches, balayage)
+function viewPhotos(list, i) {
+  if (!list.length) return;
+  document.getElementById('phView')?.remove();
+  const v = document.createElement('div'); v.id = 'phView';
+  v.style.cssText = 'position:fixed;inset:0;z-index:5000;background:rgba(0,0,0,.93);display:flex;align-items:center;justify-content:center';
+  const nav = 'position:absolute;top:50%;transform:translateY(-50%);width:48px;height:48px;border-radius:50%;border:none;background:rgba(255,255,255,.85);color:#000;font-size:30px;line-height:44px;padding:0;cursor:pointer';
+  v.innerHTML = `<img alt="" style="max-width:96vw;max-height:86vh;object-fit:contain;border-radius:6px;touch-action:pinch-zoom">
+    <button type="button" data-v="x" aria-label="Fermer" style="position:absolute;top:14px;right:14px;width:46px;height:46px;border-radius:50%;border:none;background:#fff;color:#000;font-size:28px;line-height:44px;padding:0;cursor:pointer">×</button>
+    ${list.length > 1 ? `<button type="button" data-v="p" aria-label="Photo précédente" style="${nav};left:12px">‹</button><button type="button" data-v="n" aria-label="Photo suivante" style="${nav};right:12px">›</button><div data-v="c" style="position:absolute;bottom:18px;left:0;right:0;text-align:center;color:#fff;font-size:15px"></div>` : ''}`;
+  const show = () => { v.querySelector('img').src = list[i]; const c = v.querySelector('[data-v=c]'); if (c) c.textContent = `${i + 1} / ${list.length}`; };
+  const go = d => { i = (i + d + list.length) % list.length; show(); };
+  const close = () => { v.remove(); document.removeEventListener('keydown', key, true); };
+  const key = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } else if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'ArrowRight') go(1); };
+  v.onclick = e => { const a = e.target.dataset.v; if (a === 'p') go(-1); else if (a === 'n') go(1); else if (a === 'x' || e.target === v) close(); };
+  let x0 = null;
+  v.addEventListener('touchstart', e => { x0 = e.touches.length === 1 ? e.touches[0].clientX : null; }, {passive:true});
+  v.addEventListener('touchend', e => { if (x0 == null || list.length < 2) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1); x0 = null; });
+  document.addEventListener('keydown', key, true);
+  document.body.appendChild(v); show();
 }
 async function applyPhoto(r) {
   const itemId = r.id.slice(6), loc = S.photos[itemId];
@@ -2449,9 +2484,9 @@ async function rpc(fn, body) {
 async function rowFor(id, kind) {
   if (kind === 'avis') { const v = S.votes[id]; if (!v) return null; return {id, objet:'avis', data:{item:v.item, color:v.color, name:v.name, k:v.k || ''}, auteur:v.name || '', maj:v.maj || 0, supprime:!v.color}; }
   if (kind === 'photo') {
-    const itemId = id.slice(6), it = S.items.find(x => x.id === itemId) || S.places.find(x => x.id === itemId), ph = S.photos[itemId], src = ph && it && it.privacy !== 'prive' ? await idb.get(id) : null;
-    if (!src) return {id, objet:'image', supprime:true, data:{photo:true, item:itemId}, auteur:(ph && ph.auteur) || S.me || '', maj:Date.now()};
-    return {id, objet:'image', data:{photo:true, item:itemId, src, privacy:it.privacy || 'partage'}, auteur:ph.auteur || S.me || '', maj:ph.maj};
+    const itemId = id.slice(6), baseId = itemId.split('#')[0], it = S.items.find(x => x.id === baseId) || S.places.find(x => x.id === baseId), ph = S.photos[itemId], src = ph && it && it.privacy !== 'prive' ? await idb.get(id) : null;
+    if (!src) return {id, objet:'image', supprime:true, data:{photo:true, item:baseId}, auteur:(ph && ph.auteur) || S.me || '', maj:Date.now()};
+    return {id, objet:'image', data:{photo:true, item:baseId, src, privacy:it.privacy || 'partage'}, auteur:ph.auteur || S.me || '', maj:ph.maj};
   }
   if (kind === 'image') {
     const m = S.images.find(x => x.id === id); if (!m) return null;
@@ -2497,7 +2532,7 @@ async function sync() {
     if (isUser()) ids = ids.filter(id => S.dirty[id] === 'avis');
     if (dbVersion < 2) ids = ids.filter(id => !/image$/.test(S.dirty[id]));
     if (dbVersion < 3) ids = ids.filter(id => S.dirty[id] !== 'avis');
-    if (dbVersion < 5) ids = ids.filter(id => !(S.items.concat(S.places, S.images).find(x => x.id === id.replace(/^photo:/, '')) || {}).privacy?.startsWith('admin'));
+    if (dbVersion < 5) ids = ids.filter(id => !(S.items.concat(S.places, S.images).find(x => x.id === id.replace(/^photo:/, '').split('#')[0]) || {}).privacy?.startsWith('admin'));
     let batch = [], size = 0;
     const flush = async () => { if (batch.length) { await rpc('geobio_ecrire', {p_code:S.code, p_rows:batch.map(b => b.row)}); nSent += batch.filter(b => !b.row.supprime).length; } batch.forEach(b => { if (S.dirty[b.id] === b.kind) delete S.dirty[b.id]; }); batch = []; size = 0; };
     for (const id of ids) {
@@ -2576,7 +2611,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796805524';
+const BUILD = '1796805986';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
