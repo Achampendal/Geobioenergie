@@ -1393,6 +1393,40 @@ function pinPreview() {
   t.it.pins.forEach(c => L.marker(c, {icon:pinIcon(), interactive:false}).addTo(temp));
   $('hintBtns').innerHTML = `<button class="btn" data-h="pinundo" ${t.it.pins.length ? '' : 'disabled'}>Retirer le dernier</button><button class="btn pri" data-h="tipx">Terminé</button>`;
 }
+/* ---------- annuler un import / supprimer des objets démesurés ---------- */
+const objOf = id => S.items.find(x => x.id === id) || S.places.find(x => x.id === id);
+const undoIds = () => ((S.lastImport || {}).ids || []).filter(id => { const o = objOf(id); return o && canEdit(o); });
+function hugeIds() {
+  const bad = v => !isFinite(v[0]) || !isFinite(v[1]) || Math.abs(v[0]) > 85 || Math.abs(v[1]) > 180;
+  return S.items.filter(it => canEdit(it) && it.coords && it.coords.length && (it.coords.some(bad) || (() => {
+    const la = it.coords.map(c => c[0]), lo = it.coords.map(c => c[1]), dla = Math.max(...la) - Math.min(...la), dlo = Math.max(...lo) - Math.min(...lo);
+    return Math.hypot(dla * 111, dlo * 111 * Math.cos(rad(Math.min(85, Math.abs(la[0]))))) > 50; })())).map(it => it.id)
+    .concat(S.places.filter(p => canEdit(p) && bad([p.lat, p.lng])).map(p => p.id));
+}
+function askDelete(ids, title, isUndo) {
+  if (!ids.length) { toast('Rien à annuler'); return; }
+  setMode(null);
+  sheet.innerHTML = `<h2>${title}</h2><p>${ids.length} objet(s) vont être supprimés de cet appareil et de la base commune de l'équipe.</p>
+  <div class="row" style="margin-top:14px"><button class="btn pri" id="dGo">Supprimer ${ids.length} objet(s)</button><button class="btn" id="sX">Garder</button></div>`;
+  sheet.classList.add('open'); sheet.dataset.panel = 'undo';
+  $('sX').onclick = closeSheet;
+  $('dGo').onclick = () => {
+    const set = new Set(ids); let n = 0;
+    S.items = S.items.filter(it => { if (!set.has(it.id) || !canEdit(it)) return true; tomb(it.id, 'phenomene'); dropPhotos(it.id); n++; return false; });
+    S.places = S.places.filter(p => { if (!set.has(p.id) || !canEdit(p)) return true; tomb(p.id, 'lieu'); dropPhotos(p.id); n++; return false; });
+    if (isUndo) delete S.lastImport;
+    save(); closeSheet(); draw(); toast(`${n} objet(s) supprimé(s)`);
+  };
+}
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'z' || isUser()) return;
+  if (e.target && e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return;
+  e.preventDefault();
+  if (undoIds().length) askDelete(undoIds(), 'Annuler le dernier import', true);
+  else if (hugeIds().length) askDelete(hugeIds(), 'Supprimer les objets démesurés');
+  else toast('Rien à annuler');
+});
+
 /* ---------- copier / coller de phénomènes ---------- */
 let clip = null, curItem = null, mouseLL = null;
 map.on('mousemove', e => { mouseLL = e.latlng; });
@@ -1839,6 +1873,7 @@ $('bData').onclick = () => {
   sheet.innerHTML = `<button class="xtop" id="sX2" aria-label="Fermer">×</button><h2>Options</h2>
   <label class="f">Votre nom ou pseudo (obligatoire pour entrer le code)<input id="fMe" value="${esc(S.me)}" placeholder="Ex. Al"></label>
   <details class="fold" data-fold="show" ${FOLD.show ? 'open' : ''}><summary>Afficher sur la carte</summary><label class="f">Transparence de tous les objets : <b id="gVopV">${+S.vopAll || 0} %</b><input id="gVop" type="range" min="0" max="90" step="5" value="${+S.vopAll || 0}"><small style="display:block;margin-top:2px">Pour vous seulement, sur cet appareil. Chaque fiche a aussi son propre réglage.</small></label><div class="grid2">${filt}</div>${afilt ? `<h3>Opérateurs</h3><div class="grid2">${afilt}</div>` : ''}</details>
+  ${!isUser() && (undoIds().length || hugeIds().length) ? `<h3>Annuler</h3><div class="row">${undoIds().length ? `<button class="btn" id="xUndo">Annuler le dernier import (${undoIds().length})</button>` : ''}${hugeIds().length ? `<button class="btn" id="xHuge">Supprimer les objets démesurés (${hugeIds().length})</button>` : ''}</div><p class="note">Objets démesurés : plus de 50 km de long ou en dehors de la carte, par exemple un fichier importé sans coordonnées réelles.</p>` : ''}
   <h3>Niveau d'accès</h3>
   <p class="note">${S.code ? 'Vous êtes <b>' + (ROLE_N[S.role] || 'Acteur') + '</b>.' : 'Pas encore relié à l\'équipe.'} Pour passer à un autre niveau, entrez le code reçu.</p>
   <div class="row"><button class="btn" id="xCode">${S.code ? 'Changer de code' : 'Rejoindre l\'équipe'}</button></div>
@@ -1861,6 +1896,8 @@ $('bData').onclick = () => {
   <div class="row"><button class="btn" id="sX">Fermer</button>${isAdmin() ? '<button class="btn" id="xAdm">Administration</button>' : ''}</div>`;
   sheet.classList.add('open'); sheet.dataset.panel = 'data';
   if ($('xAdm')) $('xAdm').onclick = openAdmin;
+  if ($('xUndo')) $('xUndo').onclick = () => askDelete(undoIds(), 'Annuler le dernier import', true);
+  if ($('xHuge')) $('xHuge').onclick = () => askDelete(hugeIds(), 'Supprimer les objets démesurés');
   $('sX2').onclick = closeSheet;
   sheet.querySelectorAll('details[data-fold]').forEach(d => d.ontoggle = () => { FOLD[d.dataset.fold] = d.open; });
   $('xCode').onclick = () => { openSync(); setTimeout(() => $('fCode')?.focus(), 300); };
@@ -2015,7 +2052,7 @@ async function exportCsv(anon, fmt) {
 $('fileIn').onchange = async e => {
   const file = e.target.files[0]; e.target.value = ''; if (!file) return;
   try {
-    const gj = JSON.parse(await file.text()); let np = 0, ni = 0;
+    const gj = JSON.parse(await file.text()); let np = 0, ni = 0; const added = [];
     for (const f of gj.features || []) {
       const pr = f.properties || {}, g = f.geometry; if (!g) continue;
       const id = pr.id || uid();
@@ -2030,10 +2067,11 @@ $('fileIn').onchange = async e => {
       else if (g.type === 'Polygon') { coords = g.coordinates[0].slice(0, -1).map(c => [c[1], c[0]]); geom = 'zone'; }
       else continue;
       S.items.push(fixColor({id, geom, coords, cat, name:pr.nom || '', color:pr.couleur || CATS[cat].c, polarity:CATS[cat].net ? (/^(neg|-)/.test(pr.polarite || '') ? 'neg' : 'pos') : '', auteur:pr.auteur || '', maj, width:pr.largeur_m || 0, radius:pr.rayon_m || 1, arms:+pr.bras || 0, fill:pr.remplissage || undefined, fillOp:pr.transparence_pct == null ? undefined : 1 - pr.transparence_pct / 100, armLen:+pr.bras_longueur_m || 0, armAz:pr.bras_azimut_deg == null ? 0 : (90 - pr.bras_azimut_deg) * Math.PI / 180, notes:pr.notes || '', date:pr.date || ''}));
-      S.items[S.items.length - 1].maj ||= Date.now(); S.dirty[id] = 'phenomene';
+      S.items[S.items.length - 1].maj ||= Date.now(); S.dirty[id] = 'phenomene'; if (old < 0) added.push(id);
       ni++;
     }
-    save(); draw(); closeSheet(); toast(`${np} lieu(x) et ${ni} phénomène(s) importés`);
+    if (added.length) S.lastImport = {ids:added, quand:Date.now()};
+    save(); draw(); closeSheet(); toast(`${np} lieu(x) et ${ni} phénomène(s) importés` + (added.length ? ' (Ctrl+Z ou Options pour annuler)' : ''));
   } catch (err) { toast('Fichier GeoJSON illisible'); }
 };
 
@@ -2611,7 +2649,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796805986';
+const BUILD = '1796807848';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
