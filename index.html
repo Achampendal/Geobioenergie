@@ -804,7 +804,7 @@ details.fold[open]{padding-bottom:10px}
   <button class="ib" id="bData" aria-label="Options" title="Options"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
 </div>
 
-<div id="linesMenu" role="menu"><button type="button" data-lt="coupure"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg><span>Coupure<small>Neutraliser une portion de ligne</small></span></button><button type="button" data-lt="pinsel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18c4-1 5-9 9-9s5 6 9 4"/><circle cx="3" cy="18" r="1.6"/><circle cx="12" cy="9" r="1.6"/><circle cx="21" cy="13" r="1.6"/></svg><span>Contraindre<small>Faire passer un réseau par des points</small></span></button><button type="button" data-lt="demul"><span style="width:20px;text-align:center;font-size:18px">≋</span><span>Démultiplier<small>Diviser un tronçon en plusieurs lignes</small></span></button></div>
+<div id="linesMenu" role="menu"><button type="button" data-lt="coupure"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg><span>Coupure<small>Neutraliser une portion de ligne</small></span></button><button type="button" data-lt="pinsel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18c4-1 5-9 9-9s5 6 9 4"/><circle cx="3" cy="18" r="1.6"/><circle cx="12" cy="9" r="1.6"/><circle cx="21" cy="13" r="1.6"/></svg><span>Contraindre<small>Faire passer un réseau par des points</small></span></button><button type="button" data-lt="multisel"><span style="width:20px;text-align:center;font-size:18px">☰</span><span>Sélection multiple<small>Modifier plusieurs lignes d'un coup (ou Ctrl+clic)</small></span></button><button type="button" data-lt="demul"><span style="width:20px;text-align:center;font-size:18px">≋</span><span>Démultiplier<small>Diviser un tronçon en plusieurs lignes</small></span></button></div>
 <div class="side">
   <button class="ib" id="bLoc" aria-label="Ma position"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
   <button class="ib" id="bIn" aria-label="Zoom avant">+</button>
@@ -1307,7 +1307,7 @@ function draw() {
     if (it.geom === 'point') {
       ly = L.marker(it.coords[0], {icon:icons.point(it), title:it.name || CATS[it.cat].n});
     } else ly = shapeOf(it);
-    ly.on('click', ev => { if (mode === 'coupure' && !cutPts && it.geom === 'ligne') { L.DomEvent.stop(ev); if (!canEdit(it)) { toast('Vous ne pouvez couper que vos propres lignes'); return; } cutSel.has(it.id) ? cutSel.delete(it.id) : cutSel.add(it.id); preview(); return; } if (mode || tipWork || (typeof editing !== 'undefined' && editing)) { if (ev.target instanceof L.Marker) map.fire('click', {latlng:ev.latlng}); return; } L.DomEvent.stop(ev); objHit = Date.now(); openItem(it.id); });
+    ly.on('click', ev => { if (it.geom === 'ligne' && !tipWork && (!mode || mode === 'multisel') && ev.originalEvent && (ev.originalEvent.ctrlKey || ev.originalEvent.metaKey) && !isUser()) { L.DomEvent.stop(ev); objHit = Date.now(); mselToggle(it); return; } if (mode === 'coupure' && !cutPts && it.geom === 'ligne') { L.DomEvent.stop(ev); if (!canEdit(it)) { toast('Vous ne pouvez couper que vos propres lignes'); return; } cutSel.has(it.id) ? cutSel.delete(it.id) : cutSel.add(it.id); preview(); return; } if (mode || tipWork || (typeof editing !== 'undefined' && editing)) { if (ev.target instanceof L.Marker) map.fire('click', {latlng:ev.latlng}); return; } L.DomEvent.stop(ev); objHit = Date.now(); openItem(it.id); });
     ly.bindTooltip(() => tipFor(it) + (firstPhoto(it.id) ? `<img src="${firstPhoto(it.id)}" alt="" style="display:block;max-width:180px;max-height:140px;margin-top:6px;border-radius:6px">` : ''), {sticky:it.geom !== 'point', direction:'top', offset:it.geom === 'point' ? [0, -14] : [0, -8]});
     ly.addTo(group); layers[it.id] = ly; fadeLayer(ly, fadeF(it.id));
   }
@@ -1318,7 +1318,9 @@ map.on('zoomend', () => { for (const it of S.items) if (it.geom === 'ligne') rew
 
 /* ---------- dessin ---------- */
 let mode = null, pts = [], temp = L.layerGroup().addTo(map);
+const msel = new Set(), selLy = L.layerGroup().addTo(map);
 function setMode(t) {
+  if (t !== 'multisel' && msel.size) { msel.clear(); mselDraw(); }
   cutSel = new Set(); cutPts = false;
   if (tipWork) { tipWork = null; $('hint').style.display = 'none'; }
   if (t && typeof stopEdit === 'function' && editing) stopEdit(true);
@@ -1330,7 +1332,12 @@ function setMode(t) {
 function updHint() {
   const h = $('hint');
   $('bRule').classList.toggle('on', mode === 'regle');
-  $('bLines').classList.toggle('on', mode === 'coupure' || mode === 'pinsel' || mode === 'demul');
+  $('bLines').classList.toggle('on', ['coupure', 'pinsel', 'demul', 'multisel'].includes(mode));
+  if (mode === 'multisel') {
+    $('hintTxt').innerHTML = `Sélection multiple : touchez les lignes à choisir (Ctrl+clic sur ordinateur). <b>${msel.size}</b> ligne(s) choisie(s).`;
+    $('hintBtns').innerHTML = `<button class="btn pri" data-h="msedit" ${msel.size ? '' : 'disabled'}>Modifier</button><button class="btn" data-h="msclear" ${msel.size ? '' : 'disabled'}>Tout désélectionner</button><button class="btn" data-h="quit">Terminer</button>`;
+    h.style.display = 'block'; return;
+  }
   if (mode === 'pinsel' || mode === 'demul') {
     $('hintTxt').textContent = mode === 'demul' ? 'Démultiplier : touchez le réseau à diviser.' : 'Contraindre : touchez le réseau à faire passer par des points.';
     $('hintBtns').innerHTML = '<button class="btn" data-h="quit">Annuler</button>';
@@ -1363,6 +1370,8 @@ $('hintBtns').onclick = e => {
   if (a === 'tipx' && tipWork) { const t = tipWork; tipWork = null; $('hint').style.display = 'none'; if (!t.stamp) openItem(t.id, t.it); return; }
   if (a === 'demx' && tipWork && tipWork.demul) { const t = tipWork; tipWork = null; $('hint').style.display = 'none'; draw(); return; }
   if (a === 'pinundo' && tipWork && tipWork.pins) { tipWork.it.pins.pop(); pinPreview(); return; }
+  if (a === 'msedit') { openMulti(); return; }
+  if (a === 'msclear') { msel.clear(); mselDraw(); updHint(); return; }
   if (a === 'quit') setMode(null);
   if (a === 'here' && myPos) addPt(L.latLng(myPos));
   if (a === 'undo') { pts.pop(); preview(); }
@@ -1418,6 +1427,11 @@ map.on('click', e => {
     setTimeout(() => { tipWork = null; openItem(t.id, t.it); }, 0); return; }
   if (tipWork && tipWork.pins) { tipWork.it.pins.push([e.latlng.lat, e.latlng.lng]); pinPreview(); return; }
   if (tipWork) { const t = tipWork, d = dxy(t.it.coords[0], [e.latlng.lat, e.latlng.lng]); t.it.armAz = Math.atan2(d[1], d[0]); t.it.armLen = Math.hypot(d[0], d[1]); tipWork = null; $('hint').style.display = 'none'; openItem(t.id, t.it); return; }
+  if (mode === 'multisel' || (!mode && !tipWork && !isUser() && e.originalEvent && (e.originalEvent.ctrlKey || e.originalEvent.metaKey))) {
+    const n = nearObj(e.latlng), it = n && !n.place && S.items.find(x => x.id === n.id);
+    if (it && it.geom === 'ligne') mselToggle(it); else if (mode === 'multisel') toast('Touchez une ligne');
+    objHit = Date.now(); return;
+  }
   if (mode === 'pinsel' || mode === 'demul') {
     const n = nearObj(e.latlng), it = n && !n.place && S.items.find(x => x.id === n.id);
     if (!it || it.geom !== 'ligne' || !isNet(it)) { toast('Touchez une ligne de réseau'); return; }
@@ -1430,7 +1444,7 @@ map.on('click', e => {
 const linesMenu = $('linesMenu');
 $('bLines').onclick = e => {
   e.stopPropagation();
-  if (mode === 'coupure' || mode === 'pinsel' || mode === 'demul') { setMode(null); return; }
+  if (['coupure', 'pinsel', 'demul', 'multisel'].includes(mode)) { setMode(null); return; }
   if (linesMenu.classList.toggle('open')) { const r = $('bLines').getBoundingClientRect(); linesMenu.style.top = r.top + 'px'; linesMenu.style.right = (innerWidth - r.left + 8) + 'px'; }
 };
 linesMenu.onclick = e => { const b = e.target.closest('[data-lt]'); if (!b || b.disabled) return; linesMenu.classList.remove('open'); setMode(b.dataset.lt); };
@@ -1466,6 +1480,42 @@ function pinPreview() {
   t.it.pins.forEach(c => L.marker(c, {icon:pinIcon(), interactive:false}).addTo(temp));
   $('hintBtns').innerHTML = `<button class="btn" data-h="pinundo" ${t.it.pins.length ? '' : 'disabled'}>Retirer le dernier</button><button class="btn pri" data-h="tipx">Terminé</button>`;
 }
+/* ---------- sélection multiple de lignes ---------- */
+function mselDraw() {
+  selLy.clearLayers();
+  for (const id of msel) { const it = S.items.find(x => x.id === id); if (it) L.polyline(lineCs(it), {color:'#fff', weight:lineWeight(it) + 10, opacity:.5, interactive:false}).addTo(selLy); }
+}
+function mselToggle(it) {
+  if (!canEdit(it)) { toast('Vous ne pouvez modifier que vos propres lignes'); return; }
+  if (mode !== 'multisel') setMode('multisel');
+  msel.has(it.id) ? msel.delete(it.id) : msel.add(it.id);
+  mselDraw(); updHint();
+}
+function openMulti() {
+  const its = [...msel].map(id => S.items.find(x => x.id === id)).filter(x => x && canEdit(x));
+  if (!its.length) return;
+  const cats = catsFor('ligne').map(([k, c]) => `<option value="${k}">${c.n}</option>`).join('');
+  sheet.innerHTML = `<h2>Modifier ${its.length} ligne(s)</h2>
+  <p class="note">Seuls les réglages que vous choisissez sont appliqués ; « Inchangé » garde la valeur de chaque ligne.</p>
+  <label class="f">Catégorie<select id="mCat"><option value="">Inchangée</option>${cats}</select></label>
+  <label class="f">Niveau du réseau</label>${seg('mNiv', [['', 'Inchangé'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5']], '')}
+  <label class="f">Polarité du réseau</label>${seg('mPol', [['', 'Inchangée']].concat(POL), '')}
+  <p class="note">Niveau et polarité ne concernent que les réseaux telluriques.</p>
+  <div class="row" style="margin-top:14px"><button class="btn pri" id="mOk">Appliquer aux ${its.length} ligne(s)</button><button class="btn" id="sX">Fermer</button><button class="btn" id="mDel" style="color:var(--bad)">Supprimer ces lignes</button></div>`;
+  sheet.classList.add('open'); sheet.dataset.panel = 'multi';
+  $('sX').onclick = closeSheet;
+  $('mDel').onclick = () => { const ids = its.map(x => x.id); setMode(null); askDelete(ids, `Supprimer ${ids.length} ligne(s)`); };
+  $('mOk').onclick = () => {
+    const cat = val('mCat'), niv = segVal('mNiv'), pol = segVal('mPol'), now = Date.now();
+    for (const it of its) {
+      if (cat && cat !== it.cat) { it.cat = cat; it.color = CATS[cat].c; it.vib = ''; it.polarity = CATS[cat].net ? (it.polarity || 'pos') : ''; }
+      if (isNet(it)) { if (niv) it.level = +niv; if (pol) it.polarity = pol; if (!it.level) it.level = 1; }
+      fixColor(it); it.maj = now; touch(it, 'phenomene');
+    }
+    save(); closeSheet(); setMode(null); draw(); toast(`${its.length} ligne(s) modifiée(s)`);
+  };
+}
+
 /* ---------- annuler un import / supprimer des objets démesurés ---------- */
 const objOf = id => S.items.find(x => x.id === id) || S.places.find(x => x.id === id);
 const undoIds = () => ((S.lastImport || {}).ids || []).filter(id => { const o = objOf(id); return o && canEdit(o); });
@@ -2729,7 +2779,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796808593';
+const BUILD = '1796827020';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
