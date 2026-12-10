@@ -1857,7 +1857,7 @@ function pendUI(x) {
 async function validate(ids) {
   if (!isAdmin() || !ids.length) return;
   try {
-    const n = await rpc('geobio_valider', {p_code:S.code, p_ids:ids});
+    const n = await rpc('geobio_valider', {p_code:S.code, p_ids:ids}); if (n === -1) throw new Error('code');
     S.pend = S.pend.filter(x => !ids.includes(x.id)); S.okd = (S.okd || []).concat(ids).slice(-300);
     save(); closeSheet(); draw(); newsBadge(); if (mode === 'multisel') updHint();
     toast(`${n} ajout(s) validé(s) : visibles par toute l'équipe`);
@@ -2192,7 +2192,7 @@ async function openAdmin() {
   }
   sheet.innerHTML = head + '<p class="note">Chargement des statistiques…</p>'; sheet.classList.add('open'); sheet.dataset.panel = 'admin'; wire();
   let st;
-  try { st = await rpc('geobio_stats', {p_admin:S.admin}); }
+  try { st = await rpc('geobio_stats', {p_admin:S.admin}); if (st == null) throw new Error('code'); }
   catch (e) {
     if (sheet.dataset.panel !== 'admin') return;
     const bad = e.message === 'code';
@@ -2963,15 +2963,15 @@ async function sync() {
   if (!navigator.onLine) { setDot(Object.keys(S.dirty).length ? 'wait' : ''); return; }
   syncing = true; let changed = false; const initial = S.since.startsWith('1970');
   try {
-    if (dbVersion < 7) { try { dbVersion = await rpc('geobio_version', {}); } catch (e) { if (e.message === 'http 404') dbVersion = 1; else throw e; } }
-    if (!roleOk) { try { const r = await rpc('geobio_role', {p_code:S.code}); if (r === null) throw new Error('code'); S.role = r; } catch (e) { if (e.message === 'http 404') S.role = 'acteur'; else throw e; } roleOk = true; applyRole(); }
+    if (dbVersion < 8) { try { dbVersion = await rpc('geobio_version', {}); } catch (e) { if (e.message === 'http 404') dbVersion = 1; else throw e; } }
+    if (!roleOk) { try { const r = await rpc('geobio_role', {p_code:S.code}); if (r === null) throw new Error('code'); if (r === 'bloque') throw new Error('bloque'); S.role = r; } catch (e) { if (e.message === 'http 404') S.role = 'acteur'; else throw e; } roleOk = true; applyRole(); }
     let ids = Object.keys(S.dirty);
     if (isUser()) ids = ids.filter(id => S.dirty[id] === 'avis');
     if (dbVersion < 2) ids = ids.filter(id => !/image$/.test(S.dirty[id]));
     if (dbVersion < 3) ids = ids.filter(id => S.dirty[id] !== 'avis');
     if (dbVersion < 5) ids = ids.filter(id => !(S.items.concat(S.places, S.images).find(x => x.id === id.replace(/^photo:/, '').split('#')[0]) || {}).privacy?.startsWith('admin'));
     let batch = [], size = 0;
-    const flush = async () => { if (batch.length) { await rpc('geobio_ecrire', {p_code:S.code, p_rows:batch.map(b => b.row)}); nSent += batch.filter(b => !b.row.supprime).length; } batch.forEach(b => { if (S.dirty[b.id] === b.kind) delete S.dirty[b.id]; }); batch = []; size = 0; };
+    const flush = async () => { if (batch.length) { { const w = await rpc('geobio_ecrire', {p_code:S.code, p_rows:batch.map(b => b.row)}); if (w === -1) { roleOk = false; throw new Error('code'); } } nSent += batch.filter(b => !b.row.supprime).length; } batch.forEach(b => { if (S.dirty[b.id] === b.kind) delete S.dirty[b.id]; }); batch = []; size = 0; };
     for (const id of ids) {
       const kind = S.dirty[id], row = await rowFor(id, kind);
       if (!row) { delete S.dirty[id]; continue; }
@@ -2988,7 +2988,7 @@ async function sync() {
     { const before = S.pend.map(x => x.id).join(); await loadPend(); if (S.pend.map(x => x.id).join() !== before) changed = true; }
     syncErr = ''; lastOk = Date.now(); if (!RES && !resTried) { resTried = true; loadRes().catch(() => {}); } presence(); setDot(Object.keys(S.dirty).length ? 'wait' : 'ok');
   } catch (e) {
-    syncErr = e.message === 'code' ? 'Code refusé' : 'Pas de connexion au serveur'; setDot('err');
+    syncErr = e.message === 'code' ? 'Code refusé' : e.message === 'bloque' ? 'Trop de codes erronés : accès bloqué pendant une heure' : 'Pas de connexion au serveur'; setDot('err');
   } finally {
     syncing = false;
     if (canStore) try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
@@ -3034,7 +3034,7 @@ async function join(code) {
   for (const m of S.images) if (mine(m)) S.dirty[m.id] = 'image';
   for (const v of Object.values(S.votes)) if (v.name === S.me) S.dirty[v.id] = 'avis';
   toast('Connexion…'); nSent = 0; nRecv = 0; await sync();
-  if (syncErr) { if (syncErr.startsWith('Code')) { [S.code, S.role, S.since] = old; roleOk = false; syncErr = ''; save(); applyRole(); } toast(syncErr || 'Code refusé'); }
+  if (syncErr) { const msg = syncErr; if (syncErr.startsWith('Code') || syncErr.startsWith('Trop')) { [S.code, S.role, S.since] = old; roleOk = false; syncErr = ''; save(); applyRole(); } toast(msg || 'Code refusé'); }
   else toast(`Relié en tant qu'${ROLE_N[S.role] || 'Acteur'} : ${nSent} envoyé(s), ${nRecv} reçu(s)`);
   jbar();
   const b = $('syncBox'); if (b) { b.outerHTML = syncPanel(); wireSyncPanel(); }
@@ -3049,7 +3049,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796906022';
+const BUILD = '1796906851';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
