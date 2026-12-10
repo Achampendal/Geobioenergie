@@ -1909,7 +1909,7 @@ function openPlace(id, coords) {
     Object.assign(p, {name:val('fName').trim() || 'Lieu sans nom', type:val('fType'), address:val('fAddr').trim(), notes:val('fNotes').trim(), date:val('fDate'), privacy:segVal('priv') || 'prive', maj:Date.now()});
     if (!p.auteur) p.auteur = S.me;
     if (!id) { p.id = uid(); S.places.push(p); }
-    touch(p, 'lieu'); markPhotos(p.id);
+    touch(p, 'lieu'); markPhotos(p.id); if (isAdmin() && isPend(p.id)) setTimeout(() => validate([p.id]), 0);
     save(); closeSheet(); draw(); toast('Lieu enregistré');
   };
   $('sX').onclick = closeSheet;
@@ -2050,6 +2050,7 @@ function openItem(id, work) {
     if (orig) Object.assign(orig, it); else { it.id = uid(); S.items.push(it); tgt = it; }
     if (!tgt.auteur) tgt.auteur = S.me;
     touch(tgt, 'phenomene'); markPhotos(tgt.id);
+    if (isAdmin() && isPend(tgt.id)) setTimeout(() => validate([tgt.id]), 0);
     save(); closeSheet(); draw(); toast(tgt.privacy === 'prive' ? 'Enregistré en privé, sur cet appareil seulement' : tgt.privacy === 'admin' ? 'Enregistré, visible des Admins seulement' : 'Phénomène enregistré');
   };
   $('sX').onclick = closeSheet;
@@ -2823,7 +2824,7 @@ function openImage(id) {
   sheet.classList.add('open'); sheet.dataset.panel = '';
   focusOn(L.latLngBounds([[0, 0], [m.w, 0], [0, m.h], [m.w, m.h]].map(([i, j]) => toLL(imgPt(m, i, j)))));
   $('fOp').oninput = () => { if (imgEls[id]) imgEls[id].style.opacity = (100 - $('fOp').value) / 100 * fadeF(id); };
-  $('sOk').onclick = () => { m.name = val('fName').trim(); m.opacity = (100 - $('fOp').value) / 100; m.privacy = segVal('priv') || 'partage'; touch(m, 'image'); save(); closeSheet(); drawImages(); toast('Enregistré'); };
+  $('sOk').onclick = () => { m.name = val('fName').trim(); m.opacity = (100 - $('fOp').value) / 100; m.privacy = segVal('priv') || 'partage'; touch(m, 'image'); if (isAdmin() && isPend(m.id)) setTimeout(() => validate([m.id]), 0); save(); closeSheet(); drawImages(); toast('Enregistré'); };
   $('sAdj').onclick = () => { closeSheet(); startEdit(m, null, false); };
   $('sX').onclick = () => { closeSheet(); drawImages(); };
   readOnly(m);
@@ -3048,7 +3049,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796904801';
+const BUILD = '1796905250';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
