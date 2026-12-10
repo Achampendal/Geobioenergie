@@ -833,7 +833,7 @@ details.fold[open]{padding-bottom:10px}
   <button data-t="vortex"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 12c0-1 1-2 2-1.5s1.5 2.5 0 3.5-4 .5-4.5-1.5S11 8 13.5 8 18 10 17.5 13s-3.5 5.5-6.5 5S5.5 14 6.5 10 12 4.5 15 5"/></svg>Vortex</button>
   <button data-t="image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.6" fill="currentColor"/></svg>Image</button>
 </nav>
-<p class="credit">Créé par <a href="https://www.geobioenergie.ch" target="_blank" rel="noopener">www.geobioenergie.ch</a> Champendal/Domon</p>
+<p class="credit">Créé par <a href="https://www.geobioenergie.ch" target="_blank" rel="noopener">www.geobioenergie.ch</a> Champendal/Domon · © Géobioénergie, tous droits réservés</p>
 </div>
 
 <div class="hint" id="hint">
@@ -3049,7 +3049,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796905250';
+const BUILD = '1796906022';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
