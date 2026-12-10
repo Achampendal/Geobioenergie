@@ -938,6 +938,8 @@ const isAdmin = () => !!S.code && S.role === 'admin';
 const canEdit = x => !isUser() && (mine(x) || isAdmin());
 /* nouveautés des autres, pour les administrateurs */
 if (!Array.isArray(S.news)) S.news = [];
+if (!Array.isArray(S.pend)) S.pend = [];
+const isPend = id => S.pend.some(x => x.id === id);
 if (!S.photos || typeof S.photos !== 'object') S.photos = {};
 const NEWS_K = {lieu:'Lieu', image:'Relevé en image'};
 function newsNote(r, isNew) {
@@ -952,19 +954,28 @@ function newsBadge() {
   const b = $('bNews'); if (!b) return;
   S.news = S.news.filter(n => S.places.some(x => x.id === n.id) || S.items.some(x => x.id === n.id) || S.images.some(x => x.id === n.id));
   b.style.display = S.code ? '' : 'none'; if ($('bVis')) $('bVis').style.display = isAdmin() ? '' : 'none';
-  const nb = $('nb'); nb.textContent = S.news.length > 99 ? '99+' : S.news.length; nb.style.display = S.news.length ? 'block' : 'none';
+  const tot = S.news.length + (isAdmin() ? S.pend.length : 0);
+  const nb = $('nb'); nb.textContent = tot > 99 ? '99+' : tot; nb.style.display = tot ? 'block' : 'none'; nb.style.background = isAdmin() && S.pend.length ? '#ff9f1c' : '';
 }
 function newsLabel(n) {
   if (n.objet !== 'phenomene') { const o = n.objet === 'lieu' ? S.places.find(x => x.id === n.id) : S.images.find(x => x.id === n.id); return (NEWS_K[n.objet] || '') + (o && o.name ? ' « ' + o.name + ' »' : ''); }
   const it = S.items.find(x => x.id === n.id); if (!it) return 'Phénomène';
   return (it.cat === 'cheminee' ? 'CCT' : (CATS[it.cat] || {n:'Phénomène'}).n) + (it.name ? ' « ' + it.name + ' »' : '');
 }
+function pendList() {
+  if (!S.pend.length || isUser()) return '';
+  const when = t => new Date(t).toLocaleString('fr-CH', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
+  return `<h3 style="margin:6px 0 2px;color:#ff9f1c">${isAdmin() ? 'À valider' : 'Mes ajouts en attente de validation'} (${S.pend.length})</h3>` +
+    (isAdmin() ? '<p class="note">Touchez une ligne pour voir l\'objet, puis « Valider » ou « Refuser ». Si vous le modifiez et l\'enregistrez, il est validé du même coup.</p>' : '<p class="note">Ils sont visibles sur votre appareil seulement, jusqu\'à ce qu\'un administrateur les valide.</p>') +
+    S.pend.slice().sort((a, b) => b.maj - a.maj).map(n => `<button class="nrow" data-n="${esc(n.id)}" style="border-color:#ff9f1c"><span><b>${esc(newsLabel(n))}</b><small>${isAdmin() && n.auteur ? 'Ajouté par ' + esc(n.auteur) + ' le ' : 'Ajouté le '}${when(n.maj || Date.now())}</small></span></button>`).join('') +
+    '<h3 style="margin:14px 0 2px">Nouveautés</h3>';
+}
 function openNews() {
   setMode(null); newsBadge();
   const list = S.news.slice().sort((a, b) => b.quand - a.quand);
   const when = t => new Date(t).toLocaleString('fr-CH', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
   sheet.innerHTML = `<button class="xtop" id="sX2" aria-label="Fermer">×</button><h2>Nouveautés de l'équipe</h2>
-  ${list.length ? `<p class="note">Touchez une ligne pour aller voir sur la carte.</p>` + list.map(n => `<button class="nrow" data-n="${esc(n.id)}"><span><b>${esc(newsLabel(n))}</b><small>${n.nouveau ? 'Ajouté' : 'Modifié'}${showAuth() && n.auteur ? ' par ' + esc(n.auteur) : ''} le ${when(n.quand)}</small></span></button>`).join('') : '<p class="note">Rien de nouveau depuis votre dernière visite.</p>'}
+  ${pendList()}${list.length ? `<p class="note">Touchez une ligne pour aller voir sur la carte.</p>` + list.map(n => `<button class="nrow" data-n="${esc(n.id)}"><span><b>${esc(newsLabel(n))}</b><small>${n.nouveau ? 'Ajouté' : 'Modifié'}${showAuth() && n.auteur ? ' par ' + esc(n.auteur) : ''} le ${when(n.quand)}</small></span></button>`).join('') : '<p class="note">Rien de nouveau depuis votre dernière visite.</p>'}
   <div class="row" style="margin-top:14px">${list.length ? '<button class="btn pri" id="nAll">Tout marquer comme vu</button>' : ''}<button class="btn" id="sX">Fermer</button></div>`;
   sheet.classList.add('open'); sheet.dataset.panel = 'news';
   $('sX').onclick = $('sX2').onclick = closeSheet;
@@ -1329,6 +1340,7 @@ function tipFor(it) {
   let s = `<b>${esc(t)}</b>`;
   if (it.name) s += '<br>' + esc(it.name);
   if (it.vib) s += '<br>Couleur vibratoire : ' + esc(vibName(it.vib));
+  if (isPend(it.id) && !isUser()) s += '<br><b style="color:#ff9f1c">À valider</b>';
   if (it.auteur && showAuth()) s += `<br><small>Relevé par ${esc(it.auteur)}${it.privacy === 'admin' ? ' · Admins seulement' : ''}</small>`;
   return s;
 }
@@ -1352,6 +1364,19 @@ function draw() {
     ly.bindTooltip(() => tipFor(it) + (firstPhoto(it.id) ? `<img src="${firstPhoto(it.id)}" alt="" style="display:block;max-width:180px;max-height:140px;margin-top:6px;border-radius:6px">` : ''), {sticky:it.geom !== 'point', direction:'top', offset:it.geom === 'point' ? [0, -14] : [0, -8]});
     ly.addTo(group); layers[it.id] = ly; fadeLayer(ly, fadeF(it.id));
   }
+  pendDraw();
+}
+function pendDraw() {
+  if (!pendLy) return; pendLy.clearLayers(); if (isUser()) return;
+  const H = {color:'#ff9f1c', opacity:.95, dashArray:'6 6', interactive:false, fill:false};
+  for (const {id} of S.pend) {
+    if (!layers[id]) continue;
+    const o = S.items.find(x => x.id === id) || S.places.find(x => x.id === id); if (!o) continue;
+    if (!o.geom) L.circleMarker([o.lat, o.lng], Object.assign({}, H, {radius:22, weight:3})).addTo(pendLy);
+    else if (o.geom === 'ligne') L.polyline(lineCs(o), Object.assign({}, H, {weight:lineWeight(o) + 6, opacity:.7})).addTo(pendLy);
+    else if (o.geom === 'zone') L.polygon(lineCs(o), Object.assign({}, H, {weight:4})).addTo(pendLy);
+    else L.circleMarker(o.coords[0], Object.assign({}, H, {radius:o.geom === 'vortex' ? 26 : 20, weight:3})).addTo(pendLy);
+  }
 }
 const dashFor = w => Math.round(Math.max(10, w * 2.5)) + ' ' + Math.round(Math.max(8, w * 1.6));
 const reweigh = (ly, it) => { if (!ly) return; if (ly instanceof L.Polyline) { const w = lineWeight(it, ly._lvl); ly.setStyle({weight:w, dashArray:ly.options.dashArray ? dashFor(w) : null}); } else if (ly.eachLayer) ly.eachLayer(x => reweigh(x, it)); };
@@ -1359,6 +1384,7 @@ map.on('zoomend', () => { for (const it of S.items) if (it.geom === 'ligne') rew
 
 /* ---------- dessin ---------- */
 let mode = null, pts = [], temp = L.layerGroup().addTo(map);
+var pendLy = L.layerGroup().addTo(map);
 const msel = new Set(), selLy = L.layerGroup().addTo(map);
 let lastMove = null;
 function setMode(t) {
@@ -1381,7 +1407,7 @@ function updHint() {
   if (mode === 'multisel') {
     const nl = [...msel].filter(id => (objOf(id) || {}).geom === 'ligne').length;
     $('hintTxt').innerHTML = `Sélection (<b>${msel.size}</b>) : glissez pour entourer, Ctrl+clic pour ajouter ou retirer, glissez un objet choisi pour tout déplacer.`;
-    $('hintBtns').innerHTML = (nl ? `<button class="btn" data-h="msedit">Modifier les lignes (${nl})</button>` : '') + (lastMove ? '<button class="btn" data-h="msundo">Annuler le déplacement</button>' : '') + `<button class="btn" data-h="mspriv" ${msel.size ? '' : 'disabled'}>Confidentialité</button><button class="btn" data-h="msdel" style="color:var(--bad)" ${msel.size ? '' : 'disabled'}>Supprimer</button><button class="btn" data-h="msclear" ${msel.size ? '' : 'disabled'}>Tout désélectionner</button><button class="btn pri" data-h="quit">Terminer</button>`;
+    $('hintBtns').innerHTML = (nl ? `<button class="btn" data-h="msedit">Modifier les lignes (${nl})</button>` : '') + (lastMove ? '<button class="btn" data-h="msundo">Annuler le déplacement</button>' : '') + (isAdmin() && [...msel].some(isPend) ? `<button class="btn pri" data-h="msok">Valider (${[...msel].filter(isPend).length})</button>` : '') + `<button class="btn" data-h="mspriv" ${msel.size ? '' : 'disabled'}>Confidentialité</button><button class="btn" data-h="msdel" style="color:var(--bad)" ${msel.size ? '' : 'disabled'}>Supprimer</button><button class="btn" data-h="msclear" ${msel.size ? '' : 'disabled'}>Tout désélectionner</button><button class="btn pri" data-h="quit">Terminer</button>`;
     h.style.display = 'block'; return;
   }
   if (mode === 'pinsel' || mode === 'demul' || mode === 'fixsel') {
@@ -1420,6 +1446,7 @@ $('hintBtns').onclick = e => {
   if (a === 'msclear') { msel.clear(); mselDraw(); updHint(); return; }
   if (a === 'msdel') { mselDelete(); return; }
   if (a === 'mspriv') { openPrivMulti(); return; }
+  if (a === 'msok') { validate([...msel].filter(isPend)); return; }
   if (a === 'msundo') { undoMove(); return; }
   if (a === 'quit') setMode(null);
   if (a === 'here' && myPos) addPt(L.latLng(myPos));
@@ -1820,7 +1847,27 @@ function dateLine(o) { return `<label class="f">Date du relevé<input id="fDate"
 function delBtn(id) { return id ? `<button class="btn del" id="sDel">Supprimer</button>` : ''; }
 // protection des données : le nom de l'auteur n'est montré qu'aux contributeurs et aux administrateurs
 const showAuth = () => !isUser();
-function readOnly(x) { if (canEdit(x)) { if (!mine(x)) sheet.querySelector('h2').insertAdjacentHTML('afterend', `<p class="ro">Relevé de ${esc(x.auteur)} : vous le modifiez en tant qu'administrateur.</p>`); return; } sheet.querySelector('#sOk')?.remove(); sheet.querySelector('#sDel')?.remove(); sheet.querySelectorAll('input,select,textarea,.seg button').forEach(e => e.disabled = true); sheet.querySelector('h2').insertAdjacentHTML('afterend', `<p class="ro">${showAuth() ? 'Relevé de ' + esc(x.auteur) : 'Relevé de l\'équipe'} : vous pouvez le consulter${isUser() ? ' et donner votre avis' : ''}, seul son auteur peut le modifier.</p>`); }
+function pendUI(x) {
+  if (!x || !x.id || !isPend(x.id) || isUser()) return;
+  const h = sheet.querySelector('h2'); if (!h) return;
+  h.insertAdjacentHTML('afterend', `<div class="ro" style="border-color:#ff9f1c;color:#ffcf85"><b>En attente de validation par un administrateur.</b>${isAdmin() ? ` Ajouté par ${esc(x.auteur || '?')}.<div class="row" style="margin-top:8px"><button class="btn pri" id="vOk">Valider</button><button class="btn" id="vNo" style="color:var(--bad)">Refuser (supprimer)</button></div><small>Vous pouvez aussi le corriger puis « Enregistrer » : il sera validé du même coup.</small>` : ' Le reste de l\'équipe ne le voit pas encore.'}</div>`);
+  if ($('vOk')) $('vOk').onclick = () => validate([x.id]);
+  if ($('vNo')) $('vNo').onclick = () => { closeSheet(); askDelete([x.id], 'Refuser cet ajout'); };
+}
+async function validate(ids) {
+  if (!isAdmin() || !ids.length) return;
+  try {
+    const n = await rpc('geobio_valider', {p_code:S.code, p_ids:ids});
+    S.pend = S.pend.filter(x => !ids.includes(x.id)); S.okd = (S.okd || []).concat(ids).slice(-300);
+    save(); closeSheet(); draw(); newsBadge(); if (mode === 'multisel') updHint();
+    toast(`${n} ajout(s) validé(s) : visibles par toute l'équipe`);
+  } catch (e) { toast(e.message === 'code' ? 'Seul un administrateur peut valider' : 'Pas de connexion : réessayez plus tard'); }
+}
+async function loadPend() {
+  if (dbVersion < 7 || isUser() || !S.code) { if (S.pend.length) S.pend = []; return; }
+  try { const l = await rpc('geobio_attente', {p_code:S.code, p_nom:S.me || ''}); if (Array.isArray(l)) S.pend = l.map(x => ({id:String(x.id), objet:String(x.objet), auteur:String(x.auteur || ''), maj:+x.maj || 0})); } catch (e) {}
+}
+function readOnly(x) { pendUI(x); if (canEdit(x)) { if (!mine(x)) sheet.querySelector('h2').insertAdjacentHTML('afterend', `<p class="ro">Relevé de ${esc(x.auteur)} : vous le modifiez en tant qu'administrateur.</p>`); return; } sheet.querySelector('#sOk')?.remove(); sheet.querySelector('#sDel')?.remove(); sheet.querySelectorAll('input,select,textarea,.seg button').forEach(e => e.disabled = true); sheet.querySelector('h2').insertAdjacentHTML('afterend', `<p class="ro">${showAuth() ? 'Relevé de ' + esc(x.auteur) : 'Relevé de l\'équipe'} : vous pouvez le consulter${isUser() ? ' et donner votre avis' : ''}, seul son auteur peut le modifier.</p>`); }
 function wireDel(fn) { const b = sheet.querySelector('#sDel'); if (!b) return; b.onclick = () => { if (b.dataset.sure) { fn(); return; } b.dataset.sure = 1; b.textContent = 'Confirmer la suppression'; }; }
 
 /* cadrer l'objet ouvert : garder le zoom, recentrer seulement si l'objet n'est pas visible */
@@ -2915,7 +2962,7 @@ async function sync() {
   if (!navigator.onLine) { setDot(Object.keys(S.dirty).length ? 'wait' : ''); return; }
   syncing = true; let changed = false; const initial = S.since.startsWith('1970');
   try {
-    if (dbVersion < 5) { try { dbVersion = await rpc('geobio_version', {}); } catch (e) { if (e.message === 'http 404') dbVersion = 1; else throw e; } }
+    if (dbVersion < 7) { try { dbVersion = await rpc('geobio_version', {}); } catch (e) { if (e.message === 'http 404') dbVersion = 1; else throw e; } }
     if (!roleOk) { try { const r = await rpc('geobio_role', {p_code:S.code}); if (r === null) throw new Error('code'); S.role = r; } catch (e) { if (e.message === 'http 404') S.role = 'acteur'; else throw e; } roleOk = true; applyRole(); }
     let ids = Object.keys(S.dirty);
     if (isUser()) ids = ids.filter(id => S.dirty[id] === 'avis');
@@ -2934,9 +2981,10 @@ async function sync() {
     await flush();
     for (let n = 0; n < 200; n++) {
       const rows = await rpc('geobio_lire', {p_code:S.code, p_depuis:S.since});
-      for (const r of rows) { const had = !initial && (S.places.some(x => x.id === r.id) || S.items.some(x => x.id === r.id) || S.images.some(x => x.id === r.id)); if (await applyRow(r)) { changed = true; if (!r.supprime) nRecv++; if (!initial) newsNote(r, !had); } S.since = r.recu; }
+      for (const r of rows) { const had = !initial && (S.places.some(x => x.id === r.id) || S.items.some(x => x.id === r.id) || S.images.some(x => x.id === r.id)); if (await applyRow(r)) { changed = true; if (!r.supprime) nRecv++; if (!initial && !(S.okd || []).includes(r.id) && r.valide !== false) newsNote(r, !had); } S.since = r.recu; }
       if (rows.length < 300) break;
     }
+    { const before = S.pend.map(x => x.id).join(); await loadPend(); if (S.pend.map(x => x.id).join() !== before) changed = true; }
     syncErr = ''; lastOk = Date.now(); if (!RES && !resTried) { resTried = true; loadRes().catch(() => {}); } presence(); setDot(Object.keys(S.dirty).length ? 'wait' : 'ok');
   } catch (e) {
     syncErr = e.message === 'code' ? 'Code refusé' : 'Pas de connexion au serveur'; setDot('err');
@@ -3000,7 +3048,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796846675';
+const BUILD = '1796904801';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
