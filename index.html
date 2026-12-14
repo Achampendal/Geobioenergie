@@ -1071,7 +1071,7 @@ function vortexPath(c, rot) {
   const out = [], a = rad(90 - (rot ?? 90));
   for (let t = 0; t <= 6 * Math.PI + 1e-9; t += Math.PI / 24) {
     const k = Math.min(2, Math.floor(t / (2 * Math.PI))), [t0, r0] = VTX[k], [t1, r1] = VTX[k + 1], r = r0 + (r1 - r0) * (t - t0) / (t1 - t0);
-    out.push(off(c, r * Math.cos(t + a), r * Math.sin(t + a)));
+    out.push(off(c, r * Math.cos(a - t), r * Math.sin(a - t))); // sens horaire en s'éloignant du centre (demande d'Al 14.12)
   }
   return out;
 }
@@ -3049,7 +3049,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1796906851';
+const BUILD = '1797238065';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
