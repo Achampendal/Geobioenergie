@@ -732,6 +732,7 @@ label.f{display:block;margin:10px 0 0;font-size:14px;color:var(--mute)}
 .sd{position:absolute;top:5px;right:5px;width:10px;height:10px;border-radius:50%;background:transparent}
 .sd.ok{background:var(--good)}.sd.wait{background:var(--acc)}.sd.err{background:var(--bad)}
 #bData{position:relative}
+.here{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:14px;color:var(--mute)}.here button{display:inline-flex;align-items:center;gap:6px;background:#22322c;color:inherit;border:1px solid #3a4a44;border-radius:16px;padding:5px 10px;font:inherit;color:#e8efe9;cursor:pointer}.here i{width:10px;height:10px;border-radius:50%;display:inline-block}
 .ro{background:#22322c;border-radius:10px;padding:8px 10px;font-size:14px;color:var(--mute);margin-top:10px}
 .rimg{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;max-width:none!important;user-select:none}
 .leaflet-zoom-anim .rimg{visibility:hidden}
@@ -1349,7 +1350,7 @@ function draw() {
   for (const k in layers) delete layers[k];
   if (!S.hide.lieu) for (const p of S.places) {
     const m = L.marker([p.lat, p.lng], {icon:icons.lieu(), title:p.name});
-    m.on('click', ev => { if (!mode && !tipWork && ev.originalEvent && (ev.originalEvent.ctrlKey || ev.originalEvent.metaKey) && !isUser()) { L.DomEvent.stop(ev); objHit = Date.now(); mselToggle(p); return; } if (mode || tipWork || (typeof editing !== 'undefined' && editing)) { map.fire('click', {latlng:ev.latlng}); return; } objHit = Date.now(); openPlace(p.id); });
+    m.on('click', ev => { if (!mode && !tipWork && ev.originalEvent && (ev.originalEvent.ctrlKey || ev.originalEvent.metaKey) && !isUser()) { L.DomEvent.stop(ev); objHit = Date.now(); mselToggle(p); return; } if (mode || tipWork || (typeof editing !== 'undefined' && editing)) { map.fire('click', {latlng:ev.latlng}); return; } objHit = Date.now(); tapAt(ev.latlng); openPlace(p.id); });
     if (S.hide['a_' + (p.auteur || '')]) continue;
     m.bindTooltip(() => `<b>${esc(p.name || 'Lieu')}</b>${p.type ? '<br>' + esc(p.type) : ''}` + (firstPhoto(p.id) ? `<img src="${firstPhoto(p.id)}" alt="" style="display:block;max-width:180px;max-height:140px;margin-top:6px;border-radius:6px">` : ''), {direction:'top', offset:[0, -28]});
     m.addTo(group); layers[p.id] = m; fadeLayer(m, fadeF(p.id));
@@ -1360,7 +1361,7 @@ function draw() {
     if (it.geom === 'point') {
       ly = L.marker(it.coords[0], {icon:icons.point(it), title:it.name || CATS[it.cat].n});
     } else ly = shapeOf(it);
-    ly.on('click', ev => { if (!tipWork && !mode && ev.originalEvent && (ev.originalEvent.ctrlKey || ev.originalEvent.metaKey) && !isUser()) { L.DomEvent.stop(ev); objHit = Date.now(); mselToggle(it); return; } if (mode === 'coupure' && !cutPts && it.geom === 'ligne') { L.DomEvent.stop(ev); if (!canEdit(it)) { toast('Vous ne pouvez couper que vos propres lignes'); return; } cutSel.has(it.id) ? cutSel.delete(it.id) : cutSel.add(it.id); preview(); return; } if (mode || tipWork || (typeof editing !== 'undefined' && editing)) { if (ev.target instanceof L.Marker) map.fire('click', {latlng:ev.latlng}); return; } L.DomEvent.stop(ev); objHit = Date.now(); openItem(it.id); });
+    ly.on('click', ev => { if (!tipWork && !mode && ev.originalEvent && (ev.originalEvent.ctrlKey || ev.originalEvent.metaKey) && !isUser()) { L.DomEvent.stop(ev); objHit = Date.now(); mselToggle(it); return; } if (mode === 'coupure' && !cutPts && it.geom === 'ligne') { L.DomEvent.stop(ev); if (!canEdit(it)) { toast('Vous ne pouvez couper que vos propres lignes'); return; } cutSel.has(it.id) ? cutSel.delete(it.id) : cutSel.add(it.id); preview(); return; } if (mode || tipWork || (typeof editing !== 'undefined' && editing)) { if (ev.target instanceof L.Marker) map.fire('click', {latlng:ev.latlng}); return; } L.DomEvent.stop(ev); objHit = Date.now(); tapAt(ev.latlng); openItem(it.id); });
     ly.bindTooltip(() => tipFor(it) + (firstPhoto(it.id) ? `<img src="${firstPhoto(it.id)}" alt="" style="display:block;max-width:180px;max-height:140px;margin-top:6px;border-radius:6px">` : ''), {sticky:it.geom !== 'point', direction:'top', offset:it.geom === 'point' ? [0, -14] : [0, -8]});
     ly.addTo(group); layers[it.id] = ly; fadeLayer(ly, fadeF(it.id));
   }
@@ -1867,7 +1868,7 @@ async function loadPend() {
   if (dbVersion < 7 || isUser() || !S.code) { if (S.pend.length) S.pend = []; return; }
   try { const l = await rpc('geobio_attente', {p_code:S.code, p_nom:S.me || ''}); if (Array.isArray(l)) S.pend = l.map(x => ({id:String(x.id), objet:String(x.objet), auteur:String(x.auteur || ''), maj:+x.maj || 0})); } catch (e) {}
 }
-function readOnly(x) { pendUI(x); if (canEdit(x)) { if (!mine(x)) sheet.querySelector('h2').insertAdjacentHTML('afterend', `<p class="ro">Relevé de ${esc(x.auteur)} : vous le modifiez en tant qu'administrateur.</p>`); return; } sheet.querySelector('#sOk')?.remove(); sheet.querySelector('#sDel')?.remove(); sheet.querySelectorAll('input,select,textarea,.seg button').forEach(e => e.disabled = true); sheet.querySelector('h2').insertAdjacentHTML('afterend', `<p class="ro">${showAuth() ? 'Relevé de ' + esc(x.auteur) : 'Relevé de l\'équipe'} : vous pouvez le consulter${isUser() ? ' et donner votre avis' : ''}, seul son auteur peut le modifier.</p>`); }
+function readOnly(x) { pendUI(x); alsoHere(x); if (canEdit(x)) { if (!mine(x)) sheet.querySelector('h2').insertAdjacentHTML('afterend', `<p class="ro">Relevé de ${esc(x.auteur)} : vous le modifiez en tant qu'administrateur.</p>`); return; } sheet.querySelector('#sOk')?.remove(); sheet.querySelector('#sDel')?.remove(); sheet.querySelectorAll('input,select,textarea,.seg button').forEach(e => e.disabled = true); sheet.querySelector('h2').insertAdjacentHTML('afterend', `<p class="ro">${showAuth() ? 'Relevé de ' + esc(x.auteur) : 'Relevé de l\'équipe'} : vous pouvez le consulter${isUser() ? ' et donner votre avis' : ''}, seul son auteur peut le modifier.</p>`); }
 function wireDel(fn) { const b = sheet.querySelector('#sDel'); if (!b) return; b.onclick = () => { if (b.dataset.sure) { fn(); return; } b.dataset.sure = 1; b.textContent = 'Confirmer la suppression'; }; }
 
 /* cadrer l'objet ouvert : garder le zoom, recentrer seulement si l'objet n'est pas visible */
@@ -1995,7 +1996,7 @@ function openItem(id, work) {
   if (orig && layers[id]) { group.removeLayer(layers[id]); needDraw = true; }
   const armUi = () => { const b = $('armBox'); if (!b) return; b.style.display = it.arms > 0 ? '' : 'none'; $('armNote').textContent = it.armLen > 0 ? `Bras de ${it.armLen.toFixed(1).replace('.', ',')} m, répartis à ${Math.round(360 / it.arms)}° les uns des autres.` : 'Touchez le bouton puis l\'endroit où arrive la pointe d\'un bras : les autres se placent à angles égaux.'; };
   let shp = null, mvH = null, vxH = [];
-  const edLine = it.geom === 'ligne' && (!orig || canEdit(orig));
+  const edLine = it.geom === 'ligne' && (!orig || canEdit(orig)), edZone = it.geom === 'zone' && (!orig || canEdit(orig));
   const vIcon = L.divIcon({className:'', iconSize:[30, 30], iconAnchor:[15, 15], html:'<div style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;cursor:move"><div style="width:14px;height:14px;border-radius:3px;background:#fff;border:3px solid #f3b23c"></div></div>'});
   const vxUpd = () => vxH.forEach((m, i) => m.setLatLng(it.coords[i]));
   if (!orig || canEdit(orig)) {
@@ -2037,7 +2038,7 @@ function openItem(id, work) {
         m.on('drag', e => { const ll = e.target.getLatLng(); it.pins[i] = [ll.lat, ll.lng]; drawShape(); });
         m.on('click', e => { L.DomEvent.stop(e); it.pins.splice(i, 1); readForm(it); openItem(id, it); }); });
     }
-    if (edLine) { vxH = it.coords.map((c, i) => { const m = L.marker(c, {icon:vIcon, draggable:true, zIndexOffset:2800, title:'Déplacer ce point'}).addTo(temp); m.on('drag', e => { const ll = e.target.getLatLng(); it.coords[i] = [ll.lat, ll.lng]; drawShape(); if (mvH) mvH.setLatLng(centroid(it)); }); m.on('click', e => L.DomEvent.stop(e)); return m; }); } armUi(); if ($('trVal')) $('trVal').textContent = $('fTr').value + ' %'; };
+    if (edLine || edZone) { vxH = it.coords.map((c, i) => { const m = L.marker(c, {icon:vIcon, draggable:true, zIndexOffset:2800, title:'Déplacer ce point'}).addTo(temp); m.on('drag', e => { const ll = e.target.getLatLng(); it.coords[i] = [ll.lat, ll.lng]; drawShape(); if (mvH) mvH.setLatLng(centroid(it)); }); m.on('click', e => L.DomEvent.stop(e)); return m; }); } armUi(); if ($('trVal')) $('trVal').textContent = $('fTr').value + ' %'; };
   syncCat(); preview();
   requestAnimationFrame(() => { if (id && focusOn(itemBounds(it))) return; if (innerWidth >= 760) return; const c = centroid(it), pt = map.latLngToContainerPoint(c), free = innerHeight - sheet.offsetHeight, want = Math.max(70, free / 2 + 20); if (pt.y > free - 30 || pt.y < 60) map.panBy([0, pt.y - want], {animate:true}); });
   sheet.oninput = e => { if (e.target.id === 'fVop' || !$("fCat") || !e.target.closest('label.f') || (orig && !canEdit(orig))) return; setTimeout(() => { readForm(it); preview(); }, 0); };
@@ -2531,13 +2532,13 @@ const toLL = m => P3857.unproject(L.point(m[0], m[1]));
 let objHit = 0;
 /* toucher facilité : l'objet le plus proche du doigt, jusqu'à ~24 px (plus large sur écran tactile) */
 const TAP_TOL = matchMedia('(pointer: coarse)').matches ? 26 : 12;
-function nearObj(ll) {
+function nearObj(ll, all) {
   const q = map.latLngToContainerPoint(ll), P = c => map.latLngToContainerPoint(c);
   const segD = (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / l2)); return Math.hypot(a.x + t * dx - q.x, a.y + t * dy - q.y); };
   const polyD = (cs, closed) => { const ps = cs.map(P); let d = Infinity; for (let i = 0; i < ps.length - (closed ? 0 : 1); i++) d = Math.min(d, segD(ps[i], ps[(i + 1) % ps.length])); return d; };
   const pxPerM = map.latLngToContainerPoint(L.latLng(ll.lat, ll.lng + 1 / (KM * Math.cos(rad(ll.lat))))).x - q.x;
-  let best = null, bd = TAP_TOL;
-  const consider = (d, o) => { if (d < bd) { bd = d; best = o; } };
+  let best = null, bd = TAP_TOL; const lst = [];
+  const consider = (d, o) => { if (all && d < TAP_TOL) lst.push(Object.assign(o, {d})); if (d < bd) { bd = d; best = o; } };
   for (const p of S.places) if (layers[p.id]) consider(P([p.lat, p.lng]).distanceTo(q), {id:p.id, place:true});
   for (const it of S.items) {
     if (!layers[it.id]) continue;
@@ -2545,12 +2546,24 @@ function nearObj(ll) {
     let d;
     if (it.geom === 'point') d = P(c[0]).distanceTo(q);
     else if (it.geom === 'ligne') { d = polyD(c, false); const sd = sideDist(it); if (sd) for (const s of [1, -1]) d = Math.min(d, polyD(offsetLine(c, s * sd), false)); }
-    else if (it.geom === 'zone') d = polyD(c, true);
-    else if (it.geom === 'cercle') d = Math.min(P(c[0]).distanceTo(q), Math.abs(P(c[0]).distanceTo(q) - (it.radius || 1) * pxPerM));
+    else if (it.geom === 'zone') { d = polyD(c, true); if (all && d >= TAP_TOL && inPoly([ll.lat, ll.lng], c)) d = TAP_TOL - .01; }
+    else if (it.geom === 'cercle') { d = Math.min(P(c[0]).distanceTo(q), Math.abs(P(c[0]).distanceTo(q) - (it.radius || 1) * pxPerM)); if (all && d >= TAP_TOL && P(c[0]).distanceTo(q) < (it.radius || 1) * pxPerM) d = TAP_TOL - .01; }
     else if (it.geom === 'vortex') d = Math.max(0, P(c[0]).distanceTo(q) - 13 * pxPerM);
     if (d != null) consider(d, {id:it.id});
   }
-  return best;
+  return all ? lst.sort((a, b) => a.d - b.d) : best;
+}
+/* objets superposés : au toucher, on retient tout ce qui se trouve sous le doigt ;
+   la fiche ouverte propose « Aussi à cet endroit » pour passer à un objet caché dessous */
+let here = null;
+const tapAt = ll => { try { here = {t:Date.now(), list:nearObj(L.latLng(ll), true)}; } catch (e) { here = null; } };
+function alsoHere(x) {
+  if (!here || Date.now() - here.t > 2500 || !here.list.some(o => o.id === x.id)) return;
+  const others = here.list.filter(o => o.id !== x.id).map(o => o.place ? S.places.find(p => p.id === o.id) && {o, n:S.places.find(p => p.id === o.id).name || 'Lieu', c:'#f2b84b'} : (it => it && {o, n:(it.name || CATS[it.cat].n) + (isNet(it) && it.level ? ' niv. ' + it.level : ''), c:it.color})(S.items.find(i => i.id === o.id))).filter(Boolean);
+  if (!others.length) return;
+  const h = sheet.querySelector('h2'); if (!h) return;
+  h.insertAdjacentHTML('afterend', `<div class="here"><span>Aussi à cet endroit :</span>${others.map((e, k) => `<button type="button" data-k="${k}"><i style="background:${esc(e.c)}"></i>${esc(e.n)}</button>`).join('')}</div>`);
+  sheet.querySelectorAll('.here button').forEach(b => b.onclick = () => { const e = others[+b.dataset.k]; here.t = Date.now(); e.o.place ? openPlace(e.o.id) : openItem(e.o.id); });
 }
 /* toucher une image sur la carte ouvre sa fiche (la plus haute d'abord) */
 function imgAt(ll) {
@@ -2565,7 +2578,7 @@ function imgAt(ll) {
 }
 map.on('click', e => {
   if (mode || tipWork || editing || Date.now() - objHit < 400) return;
-  const near = nearObj(e.latlng); if (near) { near.place ? openPlace(near.id) : openItem(near.id); return; }
+  const near = nearObj(e.latlng); if (near) { tapAt(e.latlng); near.place ? openPlace(near.id) : openItem(near.id); return; }
   const m = imgAt(e.latlng); if (m) openImage(m.id);
 });
 const imgPt = (m, i, j) => [m.c[0] + (i - m.w / 2) * m.ux[0] + (j - m.h / 2) * m.uy[0], m.c[1] + (i - m.w / 2) * m.ux[1] + (j - m.h / 2) * m.uy[1]];
@@ -3049,7 +3062,7 @@ if (ONLINE) {
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* mise à jour automatique : si une nouvelle version est en ligne, on recharge dès que rien n'est en cours */
-const BUILD = '1797238065';
+const BUILD = '1797438399';
 let newBuild = false, lastCheck = 0;
 window.geobioCheck = () => { lastCheck = 0; checkUpdate(); };
 window.geobioOpen = id => { if (S.places.some(p => p.id === id)) openPlace(id); else if (S.images.some(m => m.id === id)) openImage(id); else openItem(id); };
